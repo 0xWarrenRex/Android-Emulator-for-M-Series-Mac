@@ -1,0 +1,12 @@
+syntax = "proto3";
+package android.emulation.control;
+option go_package = "orbit.local/bridge/wire";
+message Rotation { int32 rotation=1; }
+message Transport { int32 channel=1; string handle=2; }
+message Format { int32 format=1; Rotation rotation=2; uint32 width=3; uint32 height=4; Transport transport=6; }
+message Frame {Format format=1; uint32 width=2;uint32 height=3; bytes image=4; uint32 seq=5;}
+message Contact {int32 x=1;int32 y=2;int32 identifier=3;int32 pressure=4; int32 touch_major=5;int32 touch_minor=6;}
+message Touch { repeated Contact touches=1; }
+message Key {int32 codeType=1;int32 eventType=2;int32 keyCode=3;string key=4;}
+message Empty {}
+message ClipData {string text=1;}

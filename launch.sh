@@ -1,0 +1,52 @@
+#!/bin/bash
+set -eu
+base="$HOME/Library/Application Support/Orbit15"
+export ANDROID_HOME="$base/sdk" ANDROID_SDK_ROOT="$base/sdk" ANDROID_AVD_HOME="$base/avd"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+cd "$base"
+dir="$ANDROID_AVD_HOME/OrbitPlay.avd"
+mkdir -p "$dir"
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$dir" > "$ANDROID_AVD_HOME/OrbitPlay.ini"
+case "${1:-720}" in
+1080) w=1080; h=1920; dpi=420;;
+*) w=720; h=1280; dpi=280;;
+esac
+gpu=host
+if [[ "${2:-host}" == software ]]; then gpu=software; fi
+cat > "$dir/config.ini" <<CFG
+AvdId=OrbitPlay
+avd.ini.displayname=Orbit Play
+abi.type=arm64-v8a
+hw.cpu.arch=arm64
+hw.cpu.ncore=${4:-4}
+hw.ramSize=${3:-4096}
+hw.gpu.enabled=yes
+hw.gpu.mode=$gpu
+hw.keyboard=yes
+hw.dPad=no
+hw.mainKeys=no
+hw.lcd.width=$w
+hw.lcd.height=$h
+hw.lcd.density=$dpi
+hw.camera.back=none
+hw.camera.front=none
+hw.audioInput=no
+hw.initialOrientation=portrait
+hw.accelerometer=yes
+hw.sensors.orientation=yes
+hw.device.name=OrbitPlay
+hw.device.manufacturer=Orbit
+disk.dataPartition.size=16G
+vm.heapSize=512
+showDeviceFrame=no
+skin.name=${w}x${h}
+skin.path=_no_skin
+image.sysdir.1=system-images/android-35/google_apis_playstore/arm64-v8a/
+tag.id=google_apis_playstore
+tag.display=Google Play
+PlayStore.enabled=true
+fastboot.forceColdBoot=yes
+CFG
+adb start-server
+if [[ -n "${5:-}" ]]; then export http_proxy="$5"; fi
+exec "$ANDROID_HOME/emulator/emulator" -avd OrbitPlay -port 5582 -no-window -grpc 8582 -grpc-use-token -gpu "$gpu" -accel on -no-snapshot -no-boot-anim -no-metrics -netdelay none -netspeed full
