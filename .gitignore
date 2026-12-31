@@ -21,3 +21,4 @@ build/
 dist/
 target/
 scripts/sanitize-check.sh
+SFace.mlmodel

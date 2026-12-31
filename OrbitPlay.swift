@@ -55,14 +55,15 @@ struct Screen:View {
                                 Image(systemName:"lock.fill").font(.system(size:32)).foregroundStyle(mint)
                                 Text("屏幕已休眠，点击唤醒").font(.headline)
                             }
-                        }.onTapGesture{vm.wake()}
+                        }
                     }
                 }.frame(width:w,height:h).clipped().contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance:0).onChanged{v in
-                    if vm.asleep {vm.wake();return}
+                    if vm.asleep {return}
                     let pt=CGPoint(x:min(1,max(0,v.location.x/w)),y:min(1,max(0,v.location.y/h)))
                     if vm.editing {vm.place(pt)}else{vm.pointerDown=true;vm.touch(0,pt,true)}
                 }.onEnded{_ in
+                    if vm.asleep {vm.wake();return}
                     if vm.pointerDown,let pt=vm.fingers[0]{vm.touch(0,pt,false)}
                     vm.pointerDown=false
                 }).position(x:g.size.width/2,y:g.size.height/2)
@@ -190,22 +191,28 @@ struct Options:View {
     @AppStorage("renderer") var renderer="host"
     @AppStorage("memory") var memory="4096"
     @AppStorage("cores") var cores="4"
-    @AppStorage("storage") var storage="64G"
     @State var customStorage=""
     @State var storageError=""
-    @discardableResult func applyCustomStorage()->Bool {
-        var text=customStorage.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
-        if text.hasSuffix("GB") {text.removeLast(2)}
-        else if text.hasSuffix("G") {text.removeLast()}
-        guard let value=Int(text),(16...1024).contains(value) else {
-            storageError="请输入 16–1024 之间的整数"
-            return false
+    var capacities:[Int] {
+        let files=(try? FileManager.default.contentsOfDirectory(atPath:home+"/avd")) ?? []
+        let existing=files.compactMap { name -> Int? in
+            guard name.hasSuffix("G"),let size=Int(name.dropLast()),(16...1024).contains(size) else{return nil}
+            return size
         }
+        return Set(existing+[16,32,64,128,256]).sorted()
+    }
+    func choose(_ value:String){
+        vm.selectVolume(value)
+        customStorage=""
         storageError=""
-        storage="\(value)G"
-        customStorage="\(value)"
-        vm.refreshStorage()
-        return true
+    }
+    func applyCustomStorage(){
+        let text=customStorage.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard let n=Int(text),(16...1024).contains(n) else{
+            storageError="请输入 16–1024 之间的整数"
+            return
+        }
+        choose(String(n)+"G")
     }
     var body:some View {
         VStack(alignment:.leading,spacing:16){
@@ -217,49 +224,40 @@ struct Options:View {
             Picker("渲染",selection:$renderer){Text("硬件加速").tag("host");Text("软件兼容").tag("software")}
             Picker("处理器",selection:$cores){ForEach(["2","4","6"],id:\.self){Text($0+" 核").tag($0)}}
             Picker("内存",selection:$memory){Text("3 GB").tag("3072");Text("4 GB").tag("4096");Text("6 GB").tag("6144")}
-            VStack(alignment:.leading,spacing:8){
-                HStack(spacing:6){
-                    Text("存储上限")
-                    Spacer()
-                    ForEach([32,64,128,256],id:\.self){gb in
-                        let tag="\(gb)G"
-                        Button("\(gb) GB"){
-                            storage=tag;customStorage="\(gb)";storageError=""
-                        }.buttonStyle(.bordered).tint(storage==tag ? mint:.secondary)
-                    }
+            Divider()
+            Picker("安卓数据盘",selection:Binding(get:{vm.volume},set:choose)){
+                if FileManager.default.fileExists(atPath:home+"/avd/OrbitPlay.avd") || vm.volume=="original" {
+                    Text("原设备 · 保留原存档").tag("original")
                 }
-                HStack(spacing:8){
-                    Text("手动输入").font(.callout).foregroundStyle(.secondary)
-                    TextField("16–1024",text:$customStorage)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width:92)
-                        .onSubmit{applyCustomStorage()}
-                    Text("GB").font(.callout).foregroundStyle(.secondary)
-                    Button("应用"){applyCustomStorage()}
-                        .disabled(customStorage.trimmingCharacters(in:.whitespaces)==String(storageCapGB(storage)))
-                    if !storageError.isEmpty {
-                        Text(storageError).font(.caption).foregroundStyle(.orange)
-                    }
+                ForEach(capacities,id:\.self){n in
+                    let key=String(n)+"G"
+                    let exists=FileManager.default.fileExists(atPath:home+"/avd/"+key+"/OrbitPlay.avd/userdata-qemu.img")
+                    Text(String(n)+" GB · "+(exists ? "已有设备":"下次开机新建")).tag(key)
                 }
+            }.pickerStyle(.menu).disabled(!vm.canSwitch)
+            if vm.canSwitch {
+                HStack {
+                    TextField("自定义容量 16–1024 GB",text:$customStorage).onChange(of:customStorage){storageError=""}
+                        .textFieldStyle(.roundedBorder).onSubmit{applyCustomStorage()}
+                    Button("选用"){applyCustomStorage()}.disabled(customStorage.isEmpty)
+                }
+                if !storageError.isEmpty {Text(storageError).foregroundStyle(.orange)}
             }
-            if !vm.storageSummary.isEmpty {
-                Text(vm.storageSummary).font(.callout).foregroundStyle(mint)
-            }
-            Text("设备模式立即切换，其余配置重启安卓生效。存储按需自动扩容至上限（默认 64 GB，可手动设置 16–1024 GB），不会立刻占满 Mac 硬盘，且不会缩小已有分区。").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            if !vm.storageSummary.isEmpty {Text(vm.storageSummary).font(.callout).foregroundStyle(mint)}
+            Text("关机后可切换数据盘。每个容量对应一台独立设备，按使用量占用 Mac 空间。应用和存档不会自动迁移，切回原设备即可继续使用。")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Divider()
             HStack{
                 Button("数据目录"){NSWorkspace.shared.open(URL(fileURLWithPath:home))}
                 Button("日志"){NSWorkspace.shared.open(logURL)}
                 Spacer()
                 Button("完成"){
-                    if customStorage.trimmingCharacters(in:.whitespaces)==String(storageCapGB(storage)) || applyCustomStorage() {
-                        vm.settings=false
-                    }
+                    if vm.canSwitch && !customStorage.isEmpty {applyCustomStorage()}
+                    if storageError.isEmpty {vm.settings=false}
                 }.keyboardShortcut(.defaultAction)
             }
         }.pickerStyle(.segmented).padding(26).frame(width:460).preferredColorScheme(.dark)
-        .onAppear{customStorage=String(storageCapGB(storage));storageError="";vm.refreshStorage()}
-        .onChange(of:storage){vm.refreshStorage()}
+        .onAppear{vm.refreshStorage()}
     }
 }
 struct MainWindow:View {
@@ -292,6 +290,7 @@ struct MainWindow:View {
                     }
                     Circle().fill(vm.ready ? mint:.gray).frame(width:7,height:7)
                     Text(vm.state).font(.caption).foregroundStyle(.secondary)
+                    Tool("touchid","生物识别与隐私",vm.bio.enabled){vm.bio.open()}
                     Tool(updates.available==nil ? "arrow.down.circle":"arrow.down.circle.fill","更新与代理",updates.available != nil){updates.showing=true}
                     Tool("slider.horizontal.3","设备与性能"){vm.settings=true}
                     Tool("power","关闭安卓"){confirm=true}.disabled(!vm.ready || vm.busy)
@@ -313,6 +312,12 @@ struct MainWindow:View {
                     if vm.editing {Pad(vm:vm)}
                     if !vm.immersive {
                         VStack(spacing:9){
+                            if vm.bio.bridge {
+                                Tool("touchid","用 Touch ID 确认安卓指纹",vm.bio.fingerprint != nil){
+                                    if let request=vm.bio.fingerprint {vm.bio.sendFinger(request)}
+                                    else{vm.alert("请等待安卓指纹录入或验证提示")}
+                                }
+                            }
                             Tool("keyboard","键位编辑",vm.editing){vm.editing.toggle()}
                             Tool("square.and.arrow.down","安装 APK"){vm.loadApk()}.disabled(vm.busy)
                             Tool("doc.on.clipboard","粘贴 Mac 文字  ⌘V"){vm.pasteFromMac()}.disabled(!vm.pasteAvailable)
@@ -330,11 +335,15 @@ struct MainWindow:View {
                 }
             }
         }.frame(minWidth:820,minHeight:570).background(ink).preferredColorScheme(.dark)
-        .overlay(alignment:.bottom){if !vm.notice.isEmpty{Text(vm.notice).padding(12).background(.regularMaterial,in:RoundedRectangle(cornerRadius:10)).padding(16).allowsHitTesting(false)}}
+        .disabled(vm.bio.locked).accessibilityHidden(vm.bio.locked)
+        .overlay{if vm.bio.locked {LockScreen(bio:vm.bio)}}
+        .onChange(of:vm.bio.locked){if vm.bio.locked {updates.showing=false;confirm=false}}
+        .sheet(isPresented:Binding(get:{vm.bio.panel},set:{vm.bio.panel=$0})){BioPanel(bio:vm.bio,vm:vm)}
+        .overlay(alignment:.bottom){if !vm.bio.locked && !vm.notice.isEmpty{Text(vm.notice).padding(12).background(.regularMaterial,in:RoundedRectangle(cornerRadius:10)).padding(16).allowsHitTesting(false)}}
         .onAppear{vm.setup();updates.schedule()}.onReceive(timer){_ in vm.poll();updates.schedule()}
         .onChange(of:vm.library){if vm.library{vm.immersive=false;vm.refresh()}}
         .overlay{
-            if vm.dropActive {
+            if vm.dropActive && !vm.bio.locked {
                 ZStack{
                     ink.opacity(0.89)
                     RoundedRectangle(cornerRadius:20).strokeBorder(mint,style:StrokeStyle(lineWidth:2,dash:[9,6])).padding(18)
@@ -392,7 +401,9 @@ class AppDelegate:NSObject,NSApplicationDelegate {
         }.defaultSize(width:1080,height:680)
         .commands {
             CommandGroup(after:.appInfo){
-                Button("更新与代理…"){updates.showing=true}.keyboardShortcut("u",modifiers:[.command,.shift])
+                Button("生物识别与隐私…"){model.bio.open()}.disabled(model.bio.locked)
+                Button("锁定 Orbit Play"){model.bio.lock("手动锁定")}.keyboardShortcut("l",modifiers:[.command,.shift]).disabled(model.bio.locked)
+                Button("更新与代理…"){updates.showing=true}.disabled(model.bio.locked).keyboardShortcut("u",modifiers:[.command,.shift])
             }
             CommandGroup(after:.pasteboard){
                 Divider()

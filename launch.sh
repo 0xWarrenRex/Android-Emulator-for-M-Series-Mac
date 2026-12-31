@@ -4,46 +4,40 @@ base="$HOME/Library/Application Support/Orbit15"
 export ANDROID_HOME="$base/sdk" ANDROID_SDK_ROOT="$base/sdk" ANDROID_AVD_HOME="$base/avd"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 cd "$base"
+volume="${7:-original}"
+disk=16G
+if [[ "$volume" != original ]]; then
+    [[ "$volume" =~ ^[1-9][0-9]{1,3}G$ ]] || exit 64
+    gb=${volume%G}
+    (( gb >= 16 && gb <= 1024 )) || exit 64
+    export ANDROID_AVD_HOME="$ANDROID_AVD_HOME/$volume"
+    disk=$volume
+fi
 dir="$ANDROID_AVD_HOME/OrbitPlay.avd"
+# Never initialize over a partial disk chain or modify an existing encrypted image.
+if [[ "$volume" != original && ! -e "$dir/userdata-qemu.img" ]]; then
+    [[ ! -e "$dir" ]] || { echo "Incomplete device directory"; exit 65; }
+    free=$(df -k "$base" | awk 'END{print $4}')
+    (( free > (5 + gb / 32) * 1048576 )) || exit 72
+    mkdir -p "$ANDROID_AVD_HOME"
+    stage=$(mktemp -d "$ANDROID_AVD_HOME/new.XXXXXX")
+    trap 'rm -f "$stage/userdata-qemu.img"; rmdir "$stage" 2>/dev/null || true' EXIT
+    "$ANDROID_HOME/emulator/bin64/mkfs.ext4" -F -m 0 -b 4096 -E lazy_itable_init=1,lazy_journal_init=1 "$stage/userdata-qemu.img" "$((gb * 262144))"
+    mkdir "$dir"
+    mv "$stage/userdata-qemu.img" "$dir/"
+    rmdir "$stage"
+    trap - EXIT
+fi
 mkdir -p "$dir"
 printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$dir" > "$ANDROID_AVD_HOME/OrbitPlay.ini"
 case "${1:-720}" in
 1080) w=1080; h=1920; dpi=420;;
 *) w=720; h=1280; dpi=280;;
 esac
+camera=none
+if [[ "${6:-}" =~ ^webcam[0-9]+$ ]]; then camera="$6"; fi
 gpu=host
 if [[ "${2:-host}" == software ]]; then gpu=software; fi
-raw_disk="${6:-64G}"
-raw_gb="${raw_disk%[Gg]}"
-if [[ "$raw_gb" =~ ^[0-9]+$ ]]; then
-    disk_gb=$((10#$raw_gb))
-    if (( disk_gb < 16 )); then disk_gb=16; fi
-    if (( disk_gb > 1024 )); then disk_gb=1024; fi
-else
-    disk_gb=64
-fi
-disk="${disk_gb}G"
-target_bytes=$((disk_gb * 1073741824))
-qimg="$ANDROID_HOME/emulator/qemu-img"
-raw="$dir/userdata-qemu.img"
-qcow="$dir/userdata-qemu.img.qcow2"
-if [[ -x "$qimg" && ( -f "$qcow" || -f "$raw" ) ]]; then
-    probe="$raw"
-    [[ -f "$qcow" ]] && probe="$qcow"
-    info=$("$qimg" info "$probe" 2>/dev/null || true)
-    cur_bytes=$(printf '%s\n' "$info" | sed -n 's/.*virtual size:.*(\([0-9]*\) bytes).*/\1/p' | head -n1)
-    if [[ -n "$cur_bytes" ]]; then
-        if (( cur_bytes > target_bytes )); then
-            disk="$(((cur_bytes + 1073741823) / 1073741824))G"
-        elif (( target_bytes > cur_bytes )); then
-            if [[ -f "$qcow" && -f "$raw" ]] && printf '%s\n' "$info" | grep -q 'backing file:.*userdata-qemu\.img'; then
-                if "$qimg" commit "$qcow" 2>/dev/null; then
-                    rm -f "$qcow"
-                fi
-            fi
-        fi
-    fi
-fi
 cat > "$dir/config.ini" <<CFG
 AvdId=OrbitPlay
 avd.ini.displayname=Orbit Play
@@ -60,7 +54,8 @@ hw.lcd.width=$w
 hw.lcd.height=$h
 hw.lcd.density=$dpi
 hw.camera.back=none
-hw.camera.front=none
+hw.camera.front=$camera
+hw.fingerprint=yes
 hw.audioInput=no
 hw.initialOrientation=portrait
 hw.accelerometer=yes

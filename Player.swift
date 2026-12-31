@@ -18,6 +18,9 @@ let stick="WASD"
 let buttonNames=["J","K","L","空格","Q","E","R","F","1","2","3","4","A","D","W","S"]
 let directions:Set<String>=["W","A","S","D"]
 let config=UserDefaults.standard
+func screenSleeping(_ status:String)->Bool {
+    status.contains("interactiveState=INTERACTIVE_STATE_SLEEP") || status.contains("mAwake=false")
+}
 func storageCapGB(_ raw:String)->Int {
     var text=raw.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
     if text.hasSuffix("GB") {text.removeLast(2)}
@@ -27,12 +30,15 @@ func storageCapGB(_ raw:String)->Int {
 }
 final class Player:ObservableObject {
     let stream=Stream()
+    let bio=BioGuard()
+    private var change:AnyCancellable?
+    init(){change=bio.objectWillChange.sink{[weak self] _ in self?.objectWillChange.send()}}
     @Published var games=[Game]()
     @Published var state="检测中"
     @Published var notice=""
     @Published var rotation=0
     @Published var package=""
-    @Published var library=true {didSet{releaseAll();editing=false;if library {stream.disconnect()}else if ready {stream.connect()}}}
+    @Published var library=true {didSet{releaseAll();editing=false;if library {stream.disconnect()}else if ready && !bio.locked {stream.connect()}}}
     @Published var editing=false {didSet{releaseAll()}}
     @Published var settings=false {didSet{releaseAll()}}
     @Published var showKeys=true
@@ -49,6 +55,7 @@ final class Player:ObservableObject {
     var pendingPrepare=false
     var storageTick=0
     var warnedStorage=false
+    var wakeRequested=false
     var running=false
     var polling=false
     var boot:Process?
@@ -74,16 +81,34 @@ final class Player:ObservableObject {
     @Published var dropActive=false
     var canStart:Bool {state=="已关机" || state=="启动失败"}
     var pointerDown=false
-    var path:URL { URL(fileURLWithPath:home+"/apps.json") }
+    @Published private(set) var volume:String = {
+        if let key=config.string(forKey:"deviceVolume") {
+            if key=="original" {return key}
+            return String(storageCapGB(key))+"G"
+        }
+        return FileManager.default.fileExists(atPath:home+"/avd/OrbitPlay.avd") ? "original":"64G"
+    }()
+    var volumeRoot:String {home+"/avd"+(volume=="original" ? "":"/"+volume)}
+    var path:URL {URL(fileURLWithPath:home+(volume=="original" ? "/apps.json":"/apps-"+volume+".json"))}
+    var canSwitch:Bool {canStart && !running && !checkingLibrary && boot?.isRunning != true && !busy && !polling}
+    func selectVolume(_ value:String) {
+        guard canSwitch,value != volume else{return}
+        volume=value
+        config.set(value,forKey:"deviceVolume")
+        games=(try? JSONDecoder().decode([Game].self,from:Data(contentsOf:path))) ?? []
+        autoLaunch=nil;pending=[];package="";storageSummary=""
+        refreshStorage()
+    }
     func alert(_ value:String) {
         notice=value
         DispatchQueue.main.asyncAfter(deadline:.now()+5){if self.notice==value{self.notice=""}}
     }
     func setup(){
         guard monitor==nil else{return}
+        bio.configure(self)
         if let data=try? Data(contentsOf:path),let list=try? JSONDecoder().decode([Game].self,from:data){games=list}
         monitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.keyUp,.flagsChanged]){ [weak self] e in
-            guard let p=self,!p.updating,!p.library,!p.settings,!p.choosing,!p.editing,p.ready,
+            guard let p=self,!p.bio.locked,!p.bio.panel,!p.bio.busy,!p.updating,!p.library,!p.settings,!p.choosing,!p.editing,p.ready,
                   NSApp.keyWindow?.sheetParent==nil,NSApp.keyWindow?.attachedSheet==nil else{return e}
             if e.type == .flagsChanged {
                 p.handleModifier(e.keyCode,e.modifierFlags)
@@ -108,17 +133,20 @@ final class Player:ObservableObject {
         poll()
     }
     func poll(){
+        bio.tick()
+        if bio.locked{return}
         let elapsed=Date().timeIntervalSince(lastTime)
         if elapsed>=0.9 {
             fps=Int((Double(stream.count-lastCount)/elapsed).rounded());lastCount=stream.count;lastTime=Date()
         }
         if polling || (!running && !initial && canStart && boot?.isRunning != true){return}
         polling=true
+        let checkFinger=bio.bridge
         initial=false
         DispatchQueue.global(qos:.utility).async {
             let live=owned()
             let booted=live && device("shell","getprop","sys.boot_completed")=="1"
-            let status=booted ? device("shell","dumpsys window displays | grep -E 'mCurrentFocus=|^    mRotation=|visible=true.*mode=freeform'; dumpsys window policy | grep -E 'showing=|mAwake=|isStatusBarKeyguard'; echo CE=$(getprop sys.user.0.ce_available)"):""
+            let status=booted ? device("shell","dumpsys window displays | grep -E 'mCurrentFocus=|^    mRotation=|Task.*visible=true'; dumpsys window policy | grep -E 'showing=|mAwake=|interactiveState=|isStatusBarKeyguard'; echo CE=$(getprop sys.user.0.ce_available)"+(checkFinger ? "; dumpsys fingerprint | grep 'Current operation:'":"")):""
             let lines=status.split(separator:"\n")
             let focusLine=lines.first{$0.contains("mCurrentFocus=")} ?? ""
             let focus=focusLine.split(separator:" ").first{$0.contains("/")}?.split(separator:"/").first.map(String.init)
@@ -128,11 +156,12 @@ final class Player:ObservableObject {
             let hasCE=lines.contains{$0.hasPrefix("CE=")}
             let ceUnlocked = !hasCE || lines.contains("CE=true")
             let keyguardLocked = !ceUnlocked || status.contains("showing=true") || status.contains("isStatusBarKeyguard=true")
-            let isLocked = keyguardLocked || focusLine.contains("NotificationShade") || focusLine.contains("Keyguard") || focusLine.contains("Bouncer")
-            let isAsleep = status.contains("mAwake=false")
+            let isAsleep = screenSleeping(status)
+            let isLocked = isAsleep || keyguardLocked || focusLine.contains("NotificationShade") || focusLine.contains("Keyguard") || focusLine.contains("Bouncer")
             let conflict = !live && device("get-state")=="device"
             DispatchQueue.main.async { [self] in
                 polling=false
+                if bio.locked {return}
                 if live {running=true}
                 if state=="关机中" && (live || boot?.isRunning==true) {return}
                 if booted {
@@ -140,10 +169,12 @@ final class Player:ObservableObject {
                     state="运行中"
                     if isLocked != locked {
                         locked=isLocked
-                        if isLocked {releaseAll()}
+                        if isLocked {editing=false}
                     }
                     asleep=isAsleep
-                    if !stream.started && !library {releaseAll();stream.connect()}
+                    if !asleep {wakeRequested=false}
+                    bio.inspect(status,focus:focus ?? "")
+                    if !stream.started && !library && !bio.locked {releaseAll();stream.connect()}
                     let pkg=focus ?? package
                     let isWindow=status.contains("mode=freeform")
                     if pkg != package || r != rotation || isWindow != floating {
@@ -156,11 +187,11 @@ final class Player:ObservableObject {
                     }
                     if fresh {
                         autoStart=false;library=false;warnedStorage=false
-                        if keyguardLocked {pendingPrepare=true}
-                        else {pendingPrepare=false;refresh(prepare:true)}
+                        if keyguardLocked || bio.locked {pendingPrepare=true}
+                        else {pendingPrepare=false;refresh(prepare:boot != nil)}
                         refreshStorage()
-                    } else if !keyguardLocked && pendingPrepare {
-                        pendingPrepare=false;refresh(prepare:true);refreshStorage()
+                    } else if !keyguardLocked && !bio.locked && pendingPrepare {
+                        pendingPrepare=false;refresh(prepare:boot != nil);refreshStorage()
                     }
                     storageTick+=1
                     if storageTick>=30 && !keyguardLocked {storageTick=0;refreshStorage()}
@@ -171,29 +202,29 @@ final class Player:ObservableObject {
                     if stream.started {stream.disconnect()}
                     if !library {library=true}
                     if state != "启动失败" {state=conflict ? "端口占用":"已关机"}
-                    if autoStart && runtimeOK && canStart {autoStart=false;start()}
+                    if !bio.locked && autoStart && runtimeOK && canStart {autoStart=false;start()}
                 }
             }
         }
     }
     func start(){
-        guard canStart else{return}
+        guard !bio.locked,canStart else{return}
         guard runtimeOK else{alert("请先安装 Android SDK 运行环境");return}
         let p=Process()
         p.executableURL=URL(fileURLWithPath:"/bin/bash")
         let q=config.string(forKey:"quality") ?? "720",gpu=config.string(forKey:"renderer") ?? "host"
         let ram=config.string(forKey:"memory") ?? "4096",cores=config.string(forKey:"cores") ?? "4"
         let proxy=config.string(forKey:"androidHTTPProxy") ?? ""
-        let storage="\(storageCapGB(config.string(forKey:"storage") ?? "64G"))G"
+        let storage=volume
         if !proxy.isEmpty && (try? secureURL(proxy,proxy:true,httpOnly:true))==nil {alert("安卓代理地址无效");return}
-        p.arguments=[assets+"/launch.sh",q,gpu,ram,cores,proxy,storage]
+        p.arguments=[assets+"/launch.sh",q,gpu,ram,cores,proxy,bio.camera,storage]
         do {
             try Data().write(to:logURL)
             let h=try FileHandle(forWritingTo:logURL)
             p.standardOutput=h;p.standardError=h
             p.terminationHandler={t in DispatchQueue.main.async{
                 if t.terminationStatus != 0 && self.state != "关机中" {
-                    self.state="启动失败";self.alert("请检查启动日志或选择兼容渲染")
+                    self.state="启动失败";self.alert(t.terminationStatus==72 ? "Mac 可用空间不足，请释放空间后重试":"请检查启动日志或选择兼容渲染")
                 }
                 self.boot=nil;self.running=false;self.initial=true;self.poll()
             }}
@@ -205,7 +236,7 @@ final class Player:ObservableObject {
         tasks.async {if owned(){_=device("emu","kill")}}
     }
     func refresh(prepare:Bool=false){
-        guard ready,!checkingLibrary else{return}
+        guard ready,!checkingLibrary,!pendingPrepare,!bio.locked else{return}
         checkingLibrary=true
         tasks.async {
             if prepare {
@@ -239,6 +270,7 @@ final class Player:ObservableObject {
         }
     }
     func launch(_ id:String){
+        guard !bio.locked else{return}
         if !ready {autoLaunch=id;if canStart{start()};return}
         guard let safe=component(id) else{return}
         library=false
@@ -254,6 +286,7 @@ final class Player:ObservableObject {
         if panel.runModal() == .OK {add(panel.urls)}
     }
     func add(_ urls:[URL]){
+        guard !bio.locked else{return}
         guard !urls.isEmpty,urls.allSatisfy({$0.isFileURL && $0.pathExtension.lowercased()=="apk"}) else{alert("请选择 APK 文件");return}
         guard !busy,pending.isEmpty else{alert("请等待当前安装完成");return}
         if !ready {
@@ -287,22 +320,22 @@ final class Player:ObservableObject {
         }
     }
     func android(_ code:Int){
-        if ready {tasks.async{_=device("shell","input","keyevent",String(code))}}
+        if ready && !bio.locked {tasks.async{_=device("shell","input","keyevent",String(code))}}
     }
     func wake(){
-        if ready {tasks.async{_=device("shell","input","keyevent","224")}}
+        guard !wakeRequested else{return}
+        wakeRequested=true
+        android(224)
+        DispatchQueue.main.asyncAfter(deadline:.now()+1){self.wakeRequested=false}
     }
     func toggleScreen(){
-        if ready {
-            let code=asleep ? "224":"26"
-            tasks.async{_=device("shell","input","keyevent",code)}
-        }
+        android(asleep ? 224:223)
     }
     func refreshStorage(){
-        let capGB=Double(storageCapGB(config.string(forKey:"storage") ?? "64G"))
+        let root=volumeRoot, selected=volume
         let isReady=ready && !locked
         DispatchQueue.global(qos:.utility).async {
-            let avdDir=URL(fileURLWithPath:home+"/avd/OrbitPlay.avd")
+            let avdDir=URL(fileURLWithPath:root+"/OrbitPlay.avd")
             var hostBytes:Int64=0
             if let files=try? FileManager.default.contentsOfDirectory(at:avdDir,includingPropertiesForKeys:[.totalFileAllocatedSizeKey,.fileAllocatedSizeKey]) {
                 for f in files where f.lastPathComponent.hasPrefix("userdata-qemu") {
@@ -311,7 +344,9 @@ final class Player:ObservableObject {
                 }
             }
             let hostGB=Double(hostBytes)/1_073_741_824
-            var text=String(format:"当前占用 Mac %.1f GB（按需自动扩容，上限 %.0f GB）",hostGB,capGB)
+            var text=String(format:"数据盘已占 Mac %.1f GB",hostGB)
+            let hostFree=(try? URL(fileURLWithPath:home).resourceValues(forKeys:[.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
+            let hostLow=hostFree.map{$0<4*1_073_741_824} ?? false
             var lowSpace=false
             if isReady {
                 let df=device("shell","df -k /data | tail -n 1")
@@ -319,15 +354,16 @@ final class Player:ObservableObject {
                 if cols.count>=4,let totalKB=Double(cols[1]),let availKB=Double(cols[3]),totalKB>0 {
                     let totalGB=totalKB/1_048_576,availGB=availKB/1_048_576
                     text=String(format:"已占 Mac %.1f GB · 安卓可用 %.1f / %.0f GB",hostGB,availGB,totalGB)
-                    if totalGB+2<capGB {text+=String(format:"（重启扩容至 %.0f GB）",capGB)}
+
                     lowSpace = availGB < 1.5
                 }
             }
             DispatchQueue.main.async {
+                guard self.volume==selected else{return}
                 self.storageSummary=text
-                if lowSpace && !self.warnedStorage {
+                if (hostLow || lowSpace) && !self.warnedStorage {
                     self.warnedStorage=true
-                    self.alert(capGB<1024 ? "安卓存储空间不足，可在「设备与性能」调高存储上限后重启扩容" : "安卓存储空间已接近上限，请清理不需要的应用或缓存")
+                    self.alert(hostLow ? "Mac 剩余空间不足 4 GB，请及时清理磁盘":"安卓存储空间不足，请清理应用或缓存")
                 }
             }
         }

@@ -1,7 +1,7 @@
 import AppKit
 
 extension Player {
-    var pasteAvailable:Bool {ready && !updating && !library && !settings && !choosing && !editing && !pasting && stream.started}
+    var pasteAvailable:Bool {ready && !bio.locked && !bio.panel && !updating && !library && !settings && !choosing && !editing && !pasting && stream.started}
     func pasteFromMac(clipboardOnly:Bool=false) {
         guard pasteAvailable else{return}
         let board=NSPasteboard.general
@@ -36,7 +36,7 @@ extension Player {
                 return
             }
             let safeToPaste=DispatchQueue.main.sync {
-                !clipboardOnly && self.ready && !self.library && !self.settings && !self.choosing && !self.editing && self.package==target && window?.isKeyWindow==true && window?.attachedSheet==nil
+                !clipboardOnly && !self.bio.locked && self.ready && !self.library && !self.settings && !self.choosing && !self.editing && self.package==target && window?.isKeyWindow==true && window?.attachedSheet==nil
             }
             if safeToPaste {
                 let result=device("shell","input","keyevent","279")
