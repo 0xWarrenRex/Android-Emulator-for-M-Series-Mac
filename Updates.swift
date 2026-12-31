@@ -17,7 +17,10 @@ final class Updater:ObservableObject {
     var directory:URL?
     var last=Date.distantPast
     var source:SourceConfig{
-        SourceConfig(repo:config.string(forKey:"updateRepo") ?? SourceConfig.origin,
+        let saved=config.string(forKey:"updateRepo") ?? SourceConfig.origin
+        let prior=["0xWarrenRex/OrbitPlay","https://github.com/0xWarrenRex/OrbitPlay"]
+        let official=prior.contains{saved==$0 || saved==$0+"/" || saved==$0+".git"}
+        return SourceConfig(repo:official ? SourceConfig.origin:saved,
                      prefix:config.string(forKey:"updatePrefix") ?? "",
                      proxy:config.string(forKey:"updateProxy") ?? "",
                      direct:config.bool(forKey:"updateDirect"))

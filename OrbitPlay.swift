@@ -125,7 +125,7 @@ struct Shelf:View {
                 }
                 if !vm.ready && !vm.runtimeOK {
                     Text("首次使用需要 Android SDK。请按仓库说明运行 setup.sh 安装引擎与系统镜像。")
-                    Link("打开安装说明",destination:URL(string:"https://github.com/0xWarrenRex/OrbitPlay#setup")!)
+                    Link("打开安装说明",destination:URL(string:"https://github.com/0xWarrenRex/Android-Emulator-for-M-Series-Mac#setup")!)
                 }
                 if !vm.ready {
                     HStack(spacing:14){

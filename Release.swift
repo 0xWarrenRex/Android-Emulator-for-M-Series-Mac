@@ -34,7 +34,7 @@ func secureURL(_ text:String,proxy:Bool=false,httpOnly:Bool=false)throws->String
     return text
 }
 struct SourceConfig:Equatable {
-    static let origin="0xWarrenRex/OrbitPlay"
+    static let origin="0xWarrenRex/Android-Emulator-for-M-Series-Mac"
     var repo=origin
     var prefix=""
     var proxy=""

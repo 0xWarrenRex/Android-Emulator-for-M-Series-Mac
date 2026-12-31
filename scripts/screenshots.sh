@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 commit=$(git rev-parse HEAD)
-base="https://raw.githubusercontent.com/0xWarrenRex/OrbitPlay/$commit/docs/images"
+base="https://raw.githubusercontent.com/0xWarrenRex/Android-Emulator-for-M-Series-Mac/$commit/docs/images"
 for name in client tablet phone updates privacy storage; do
     path="docs/images/$name.png"
     git cat-file -e "$commit:$path" || { echo "Missing committed screenshot $path" >&2; exit 1; }
@@ -12,7 +12,7 @@ done
 cat RELEASE.md
 cat <<MARKDOWN
 
-> [使用许可 · License](https://github.com/0xWarrenRex/OrbitPlay/blob/$commit/LICENSE) · 仅供个人学习使用，禁止商用、二次开发及再分发。
+> [使用许可 · License](https://github.com/0xWarrenRex/Android-Emulator-for-M-Series-Mac/blob/$commit/LICENSE) · 仅供个人学习使用，禁止商用、二次开发及再分发。
 > Personal learning only. No commercial use, derivative development or redistribution.
 
 ## 效果图 · Screenshots

@@ -3,14 +3,14 @@
 Android 15 desktop and multi-window player for Apple silicon Macs.
 适用于 Apple 芯片 Mac 的 Android 15 桌面与多窗口游戏客户端。
 
-[下载稳定版 · Latest release](https://github.com/0xWarrenRex/OrbitPlay/releases/latest) · [发布说明 · Release notes](RELEASE.md)
+[下载稳定版 · Latest release](https://github.com/0xWarrenRex/Android-Emulator-for-M-Series-Mac/releases/latest) · [发布说明 · Release notes](RELEASE.md)
 
 > **[使用许可](LICENSE) · 仅供个人学习使用，禁止商用、二次开发及再分发。**
 > 仅允许为个人学习编译和运行未修改的版本。第三方组件遵循[各自的许可](Licenses/)。
 >
 > **[License](LICENSE) · Personal learning only.** Commercial use, derivative development and redistribution are prohibited. Third-party licenses remain in effect.
 
-原名 Orbit Play。为兼容旧版自动更新，仓库地址、安装包文件名和应用标识保持不变，已有设备和存档沿用原目录。
+原名 Orbit Play。GitHub 仓库已更名。为兼容旧版自动更新，安装包文件名和应用标识保持不变，已有设备和存档沿用原目录。
 
 ## 效果图 · Screenshots
 

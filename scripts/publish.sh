@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-repo=0xWarrenRex/OrbitPlay
+repo=0xWarrenRex/Android-Emulator-for-M-Series-Mac
 version=$(sed -n '1p' VERSION)
 build=$(sed -n '2p' VERSION)
 check="${ORBIT_SANITIZE_SCRIPT:-scripts/sanitize-check.sh}"
