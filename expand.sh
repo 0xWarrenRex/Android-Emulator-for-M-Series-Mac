@@ -8,6 +8,8 @@ stage=$2
 size=$3
 [[ "$stage" == "$base"/avd/* && ${stage##*/} == .growing-* && "$size" =~ ^[0-9]{2,4}$ ]]
 (( size>=16 && size<=1024 ))
+resources=$(cd "$(dirname "$0")" && pwd)
+[[ -s "$resources/orbit-mounts" ]] || exit 1
 cd "$stage"
 export ANDROID_HOME="$base/sdk" ANDROID_SDK_ROOT="$base/sdk" ANDROID_AVD_HOME="$stage"
 sdk="$ANDROID_HOME"
@@ -56,6 +58,20 @@ boot(){
         -camera-front none -camera-back none -no-snapshot -no-boot-anim -gpu host -accel on \
         -network-user-mode-options restrict=on "${args[@]}" >boot.log 2>&1 &
     pid=$!
+    if [[ "$mode" == userdebug ]];then
+        # Stop before PackageManager scans the different system image.
+        dev wait-for-device || fail "维护系统连接超时"
+        ours && [[ "$(dev shell getprop ro.build.type)" == userdebug ]] || fail "维护设备标识不匹配"
+        dev shell stop || true
+        dev root >/dev/null || fail "维护系统无法切换权限"
+        sleep 1
+        dev wait-for-device || fail "维护系统重新连接超时"
+        ours && [[ "$(dev shell id -u)" == 0 && "$(dev shell getprop ro.build.type)" == userdebug ]] || fail "维护系统未就绪"
+        dev shell stop
+        sleep 3
+        [[ "$(dev shell getprop init.svc.zygote)" == stopped && "$(dev shell getprop sys.boot_completed)" != 1 ]] || fail "维护系统未能及时暂停"
+        return
+    fi
     for i in {1..180};do
         kill -0 "$pid" 2>/dev/null || fail "维护设备启动失败，请检查剩余空间和 SDK"
         if [[ "$(dev shell getprop sys.boot_completed 2>/dev/null || true)" == 1 ]];then
@@ -126,23 +142,51 @@ step "扩大副本的虚拟磁盘…"
 "$q" resize -f "$fmt" "$disk" "${size}G" >/dev/null
 "$q" resize -f qcow2 "$disk.qcow2" "${size}G" >/dev/null
 sed -i '' "s/^disk.dataPartition.size.*/disk.dataPartition.size=${size}G/" "$dir/config.ini"
-step "在维护系统中扩展安卓文件系统…"
+step "启动维护副本，暂停应用服务…"
 boot userdebug
-ours || fail "维护设备标识不匹配"
-dev root >/dev/null
-sleep 2
-for i in {1..20};do
-    if [[ "$(dev shell id -u 2>/dev/null || true)" == 0 ]];then break;fi
-    sleep 1
-done
-ours && [[ "$(dev shell id -u)" == 0 ]] || fail "维护系统未就绪"
 block=$(dev shell cat /proc/mounts | awk '$2=="/data" && $3=="ext4" {print $1}')
 [[ "$block" =~ ^/dev/block/dm-[0-9]+$ ]] || fail "不支持此安卓文件系统"
 [[ "$(dev shell blockdev --getsize64 "$block")" == "$((size*1073741824))" ]] || fail "安卓分区大小异常"
-dev shell /system/bin/resize2fs "$block" >/dev/null || fail "文件系统扩容失败"
-dev shell sync
-dev unroot >/dev/null
-sleep 3
+step "正在卸载副本的数据分区…"
+ours || fail "维护设备标识不匹配"
+dev shell '
+    set -e
+    sync
+    for svc in tombstoned credstore gatekeeperd keystore2;do stop "$svc";done
+    sleep 1
+    sync
+    awk "\$3==\"incremental-fs\" && \$2 ~ /^\/data\// {print \$2}" /proc/mounts |
+        sort -r | while read -r d;do umount "$d" || true;done
+' || fail "无法停止维护服务"
+dev shell "grep '^$block ' /proc/mounts | cut -d ' ' -f2 | sort -r |
+    while read -r d;do if [ \"\$d\" != /data ];then umount \"\$d\" || true;fi;done;sync"
+helper=/data/local/tmp/orbit-mounts-$$
+dev push "$resources/orbit-mounts" "$helper" >/dev/null || fail "无法传送离线维护工具"
+dev shell "chmod 700 $helper && $helper && rm $helper && sync" || fail "无法迁移只读系统挂载"
+dev shell 'umount /data' || fail "数据盘仍在使用，已停止扩容"
+step "离线检查并扩大文件系统…"
+# An unmounted filesystem must have no ext4 superblock or namespace mounts.
+offline(){
+    ours && dev shell "disk=$block; expected=$((size*1073741824));"'
+        set -e
+        name=$(basename "$disk")
+        devno=$(cat "/sys/class/block/$name/dev")
+        test -n "$devno"
+        test "$(getprop init.svc.zygote)" = stopped
+        test "$(blockdev --getsize64 "$disk")" = "$expected"
+        test ! -e "/sys/fs/ext4/$name"
+        if grep -q " $devno " /proc/[0-9]*/mountinfo 2>/dev/null;then exit 1;fi
+    '
+}
+# e2fsck status 1 means all errors were corrected. Reject every other error.
+check_fs(){
+    offline && longdev shell "e2fsck -fp $block; rc=\$?; test \$rc -le 1 && sync"
+}
+longdev(){ /usr/bin/perl -e 'alarm 1800; exec @ARGV' "$adb" -s "$serial" "$@"; }
+check_fs || fail "离线文件系统检查失败"
+offline && longdev shell "resize2fs $block && sync" || fail "离线扩容失败"
+step "复检数据盘与文件系统…"
+check_fs && offline && longdev shell "e2fsck -fn $block && sync" || fail "文件系统复检未通过"
 stop
 step "切回正式系统，核对容量、应用和数据目录…"
 boot user

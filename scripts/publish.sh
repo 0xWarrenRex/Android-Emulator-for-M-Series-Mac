@@ -17,6 +17,7 @@ for binary in "dist/Orbit Play.app/Contents/MacOS/"*;do
     test -x "$binary"
     bash "$check" "$binary"
 done
+bash "$check" "dist/Orbit Play.app/Contents/Resources/orbit-mounts"
 bash scripts/Package.sh
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT

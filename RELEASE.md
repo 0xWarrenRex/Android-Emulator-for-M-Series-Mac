@@ -1,4 +1,4 @@
-## 安卓模拟器 for M系列 Mac v3.5.0
+## 安卓模拟器 for M系列 Mac v3.5.1
 
-- 扩容下载沿用更新代理，可暂停、继续和断点续传，实时显示进度、速度及预计剩余时间。
-- Storage expansion now uses the update proxy and supports pause, resume and retries with live progress, speed and time remaining.
+- 修复部分旧数据盘扩容失败和 Google Play 服务版本回退问题。扩容改在离线副本上执行，核验通过后才切换。
+- Fixed expansion failures on older disks and Google Play services downgrades. Expansion now runs on an offline copy and switches only after verification.

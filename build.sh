@@ -15,6 +15,8 @@ mkdir -p "$app/MacOS" "$app/Resources"
 swiftc -O -whole-module-optimization -file-prefix-map "$PWD=/src" -debug-prefix-map "$HOME=/build" -parse-as-library -target arm64-apple-macosx14.0 *.swift -o "$app/MacOS/Orbit"
 strip -S -x "$app/MacOS/Orbit"
 cp OrbitLink "$app/MacOS/"
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$app/Resources/orbit-mounts" maintenance/mounts.go
+chmod 644 "$app/Resources/orbit-mounts"
 cp launch.sh expand.sh setup.sh Scan.apk Pulse.apk Dash.apk Orbit.icns release.pub "$app/Resources/"
 if [[ ! -f SFace.mlmodel ]]; then python3 scripts/face_model.py; fi
 xcrun coremlcompiler compile SFace.mlmodel "$app/Resources/" >/dev/null

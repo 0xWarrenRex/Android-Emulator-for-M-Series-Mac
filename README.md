@@ -46,8 +46,10 @@ Google Android Emulator and the Google Play ARM64 API 35 image are installed sep
 
 1. 先备份重要游戏进度。点击右上角电源键关闭安卓，在「设备与性能」里确认当前设备，填写更大的**目标总容量**，点击「扩容」。已有独立设备仍可切换，扩容不会合并不同设备。
 2. 目前支持 APFS 和 Android 15 Google Play ARM64 r9（构建 12592187），仅可增大，最大 1024 GB。首次从 Google 下载约 1.78 GB 官方维护镜像，按 [Android SDK 协议](https://developer.android.com/studio/terms)使用。预留至少 11 GB 加每 32 GB 目标容量约 1 GB 的 Mac 空间，实际游戏数据另计。
-3. 在本机副本上使用 Google APIs 调试镜像的管理员权限运行 resize2fs，随后回到 Play 镜像，核对设备标识、应用版本、UID、数据目录和实际容量。不会询问或保存安卓 PIN。请保持供电，等待完成再启动。核验失败时继续使用原盘。
+3. 维护系统启动时暂停安卓应用框架，避免 Google Play 服务回退。仅在本机副本上使用 Google APIs 调试镜像的管理员权限，将只读 APEX 挂载切换到校验过的内存副本，正常卸载数据分区。离线检查文件系统、扩容并复检，随后回到 Play 镜像，核对设备标识、应用版本、UID、数据目录和实际容量。不会询问或保存安卓 PIN。请保持供电，等待完成再启动。核验失败时继续使用原盘。
 4. 首次启动后先用原 PIN 解锁并核对游戏进度。若需回退，关机后点击「切换恢复点」，再次切换可返回扩容盘。两份数据分别保留，不合并后续改动。历史恢复点保存在相应设备目录的 Recovery- 子目录，随写入逐步占用磁盘，不能代替异盘备份。
+
+![离线扩容示例 · Offline expansion preview](docs/images/offline.png)
 
 ![扩容下载进度 · Storage image download](docs/images/transfer.png)
 
@@ -100,6 +102,6 @@ The app is written to dist. The bridge uses the checked-in protobuf bindings. An
 
 ## 维护者发布流程 · Maintainer publishing
 
-维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的七张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
+维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的八张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
 
 Refresh the seven screenshots under `docs/images` before releasing. The publishing script checks their README references and embeds commit-pinned images in the release notes.
