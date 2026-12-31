@@ -16,6 +16,8 @@ swiftc -O -whole-module-optimization -file-prefix-map "$PWD=/src" -debug-prefix-
 strip -S -x "$app/MacOS/Orbit"
 cp OrbitLink "$app/MacOS/"
 cp launch.sh setup.sh Scan.apk Pulse.apk Dash.apk Orbit.icns release.pub "$app/Resources/"
+if [[ ! -f SFace.mlmodel ]]; then python3 scripts/face_model.py; fi
+xcrun coremlcompiler compile SFace.mlmodel "$app/Resources/" >/dev/null
 cp -R Licenses "$app/Resources/"
 chmod -R u+w "$app"
 cat > "$app/Info.plist" <<PLIST
@@ -29,6 +31,7 @@ cat > "$app/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$number</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSCameraUsageDescription</key><string>用于主动录入或比对本机人脸，以及查找可供安卓使用的摄像头。</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

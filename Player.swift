@@ -20,12 +20,15 @@ let directions:Set<String>=["W","A","S","D"]
 let config=UserDefaults.standard
 final class Player:ObservableObject {
     let stream=Stream()
+    let bio=BioGuard()
+    private var change:AnyCancellable?
+    init(){change=bio.objectWillChange.sink{[weak self] _ in self?.objectWillChange.send()}}
     @Published var games=[Game]()
     @Published var state="检测中"
     @Published var notice=""
     @Published var rotation=0
     @Published var package=""
-    @Published var library=true {didSet{releaseAll();editing=false;if library {stream.disconnect()}else if ready {stream.connect()}}}
+    @Published var library=true {didSet{releaseAll();editing=false;if library {stream.disconnect()}else if ready && !bio.locked {stream.connect()}}}
     @Published var editing=false {didSet{releaseAll()}}
     @Published var settings=false {didSet{releaseAll()}}
     @Published var showKeys=true
@@ -68,9 +71,10 @@ final class Player:ObservableObject {
     }
     func setup(){
         guard monitor==nil else{return}
+        bio.configure(self)
         if let data=try? Data(contentsOf:path),let list=try? JSONDecoder().decode([Game].self,from:data){games=list}
         monitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.keyUp]){ [weak self] e in
-            guard let p=self,!p.updating,!p.library,!p.settings,!p.choosing,!p.editing,p.ready,
+            guard let p=self,!p.bio.locked,!p.bio.panel,!p.bio.busy,!p.updating,!p.library,!p.settings,!p.choosing,!p.editing,p.ready,
                   NSApp.keyWindow?.sheetParent==nil,NSApp.keyWindow?.attachedSheet==nil else{return e}
             let mods=e.modifierFlags.intersection([.command,.control,.option,.shift])
             if e.keyCode==9 && (mods == .command || mods == [.command,.shift] || mods == .control) {
@@ -87,17 +91,20 @@ final class Player:ObservableObject {
         poll()
     }
     func poll(){
+        bio.tick()
+        if bio.locked{return}
         let elapsed=Date().timeIntervalSince(lastTime)
         if elapsed>=0.9 {
             fps=Int((Double(stream.count-lastCount)/elapsed).rounded());lastCount=stream.count;lastTime=Date()
         }
         if polling || (!running && !initial && canStart && boot?.isRunning != true){return}
         polling=true
+        let checkFinger=bio.bridge
         initial=false
         DispatchQueue.global(qos:.utility).async {
             let live=owned()
             let booted=live && device("shell","getprop","sys.boot_completed")=="1"
-            let status=booted ? device("shell","dumpsys window displays | grep -E 'mCurrentFocus=|^    mRotation=|visible=true.*mode=freeform'"):""
+            let status=booted ? device("shell","dumpsys window displays | grep -E 'mCurrentFocus=|^    mRotation=|Task.*visible=true'"+(checkFinger ? "; dumpsys fingerprint | grep 'Current operation:'":"")):""
             let lines=status.split(separator:"\n")
             let focus=lines.first{$0.contains("mCurrentFocus=")}?.split(separator:" ").first{$0.contains("/")}?.split(separator:"/").first.map(String.init)
             let angle=lines.first{$0.contains("mRotation=")}?.split(separator:"=").dropFirst().first?.prefix(1)
@@ -105,12 +112,14 @@ final class Player:ObservableObject {
             let conflict = !live && device("get-state")=="device"
             DispatchQueue.main.async { [self] in
                 polling=false
+                if bio.locked {return}
                 if live {running=true}
                 if state=="关机中" && (live || boot?.isRunning==true) {return}
                 if booted {
                     let fresh = !ready
                     state="运行中"
-                    if !stream.started && !library {releaseAll();stream.connect()}
+                    bio.inspect(status,focus:focus ?? "")
+                    if !stream.started && !library && !bio.locked {releaseAll();stream.connect()}
                     let pkg=focus ?? package
                     let isWindow=status.contains("mode=freeform")
                     if pkg != package || r != rotation || isWindow != floating {
@@ -121,7 +130,7 @@ final class Player:ObservableObject {
                             layout.points=[stick:CGPoint(x:0.17,y:0.73),"J":CGPoint(x:0.84,y:0.73)]
                         }
                     }
-                    if fresh {autoStart=false;library=false;refresh(prepare:true)}
+                    if fresh {autoStart=false;library=false;refresh(prepare:boot != nil)}
                 }else if live || boot?.isRunning==true {
                     if state != "关机中" {state="启动中"}
                 }else{
@@ -129,13 +138,13 @@ final class Player:ObservableObject {
                     if stream.started {stream.disconnect()}
                     if !library {library=true}
                     if state != "启动失败" {state=conflict ? "端口占用":"已关机"}
-                    if autoStart && runtimeOK && canStart {autoStart=false;start()}
+                    if !bio.locked && autoStart && runtimeOK && canStart {autoStart=false;start()}
                 }
             }
         }
     }
     func start(){
-        guard canStart else{return}
+        guard !bio.locked,canStart else{return}
         guard runtimeOK else{alert("请先安装 Android SDK 运行环境");return}
         let p=Process()
         p.executableURL=URL(fileURLWithPath:"/bin/bash")
@@ -143,7 +152,7 @@ final class Player:ObservableObject {
         let ram=config.string(forKey:"memory") ?? "4096",cores=config.string(forKey:"cores") ?? "4"
         let proxy=config.string(forKey:"androidHTTPProxy") ?? ""
         if !proxy.isEmpty && (try? secureURL(proxy,proxy:true,httpOnly:true))==nil {alert("安卓代理地址无效");return}
-        p.arguments=[assets+"/launch.sh",q,gpu,ram,cores,proxy]
+        p.arguments=[assets+"/launch.sh",q,gpu,ram,cores,proxy,bio.camera]
         do {
             try Data().write(to:logURL)
             let h=try FileHandle(forWritingTo:logURL)
@@ -196,6 +205,7 @@ final class Player:ObservableObject {
         }
     }
     func launch(_ id:String){
+        guard !bio.locked else{return}
         if !ready {autoLaunch=id;if canStart{start()};return}
         guard let safe=component(id) else{return}
         library=false
@@ -211,6 +221,7 @@ final class Player:ObservableObject {
         if panel.runModal() == .OK {add(panel.urls)}
     }
     func add(_ urls:[URL]){
+        guard !bio.locked else{return}
         guard !urls.isEmpty,urls.allSatisfy({$0.isFileURL && $0.pathExtension.lowercased()=="apk"}) else{alert("请选择 APK 文件");return}
         guard !busy,pending.isEmpty else{alert("请等待当前安装完成");return}
         if !ready {
@@ -244,7 +255,7 @@ final class Player:ObservableObject {
         }
     }
     func android(_ code:Int){
-        if ready {tasks.async{_=device("shell","input","keyevent",String(code))}}
+        if ready && !bio.locked {tasks.async{_=device("shell","input","keyevent",String(code))}}
     }
     func rotate(){
         let r=rotation%2==0 ? "1":"0"

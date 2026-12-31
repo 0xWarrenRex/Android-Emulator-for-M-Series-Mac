@@ -11,6 +11,8 @@ case "${1:-720}" in
 1080) w=1080; h=1920; dpi=420;;
 *) w=720; h=1280; dpi=280;;
 esac
+camera=none
+if [[ "${6:-}" =~ ^webcam[0-9]+$ ]]; then camera="$6"; fi
 gpu=host
 if [[ "${2:-host}" == software ]]; then gpu=software; fi
 cat > "$dir/config.ini" <<CFG
@@ -29,7 +31,8 @@ hw.lcd.width=$w
 hw.lcd.height=$h
 hw.lcd.density=$dpi
 hw.camera.back=none
-hw.camera.front=none
+hw.camera.front=$camera
+hw.fingerprint=yes
 hw.audioInput=no
 hw.initialOrientation=portrait
 hw.accelerometer=yes

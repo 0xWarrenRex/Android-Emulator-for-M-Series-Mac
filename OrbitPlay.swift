@@ -231,6 +231,7 @@ struct MainWindow:View {
                     }
                     Circle().fill(vm.ready ? mint:.gray).frame(width:7,height:7)
                     Text(vm.state).font(.caption).foregroundStyle(.secondary)
+                    Tool("touchid","生物识别与隐私",vm.bio.enabled){vm.bio.open()}
                     Tool(updates.available==nil ? "arrow.down.circle":"arrow.down.circle.fill","更新与代理",updates.available != nil){updates.showing=true}
                     Tool("slider.horizontal.3","设备与性能"){vm.settings=true}
                     Tool("power","关闭安卓"){confirm=true}.disabled(!vm.ready || vm.busy)
@@ -252,6 +253,12 @@ struct MainWindow:View {
                     if vm.editing {Pad(vm:vm)}
                     if !vm.immersive {
                         VStack(spacing:9){
+                            if vm.bio.bridge {
+                                Tool("touchid","用 Touch ID 确认安卓指纹",vm.bio.fingerprint != nil){
+                                    if let request=vm.bio.fingerprint {vm.bio.sendFinger(request)}
+                                    else{vm.alert("请等待安卓指纹录入或验证提示")}
+                                }
+                            }
                             Tool("keyboard","键位编辑",vm.editing){vm.editing.toggle()}
                             Tool("square.and.arrow.down","安装 APK"){vm.loadApk()}.disabled(vm.busy)
                             Tool("doc.on.clipboard","粘贴 Mac 文字  ⌘V"){vm.pasteFromMac()}.disabled(!vm.pasteAvailable)
@@ -268,11 +275,15 @@ struct MainWindow:View {
                 }
             }
         }.frame(minWidth:820,minHeight:570).background(ink).preferredColorScheme(.dark)
-        .overlay(alignment:.bottom){if !vm.notice.isEmpty{Text(vm.notice).padding(12).background(.regularMaterial,in:RoundedRectangle(cornerRadius:10)).padding(16).allowsHitTesting(false)}}
+        .disabled(vm.bio.locked).accessibilityHidden(vm.bio.locked)
+        .overlay{if vm.bio.locked {LockScreen(bio:vm.bio)}}
+        .onChange(of:vm.bio.locked){if vm.bio.locked {updates.showing=false;confirm=false}}
+        .sheet(isPresented:Binding(get:{vm.bio.panel},set:{vm.bio.panel=$0})){BioPanel(bio:vm.bio,vm:vm)}
+        .overlay(alignment:.bottom){if !vm.bio.locked && !vm.notice.isEmpty{Text(vm.notice).padding(12).background(.regularMaterial,in:RoundedRectangle(cornerRadius:10)).padding(16).allowsHitTesting(false)}}
         .onAppear{vm.setup();updates.schedule()}.onReceive(timer){_ in vm.poll();updates.schedule()}
         .onChange(of:vm.library){if vm.library{vm.immersive=false;vm.refresh()}}
         .overlay{
-            if vm.dropActive {
+            if vm.dropActive && !vm.bio.locked {
                 ZStack{
                     ink.opacity(0.89)
                     RoundedRectangle(cornerRadius:20).strokeBorder(mint,style:StrokeStyle(lineWidth:2,dash:[9,6])).padding(18)
@@ -330,7 +341,9 @@ class AppDelegate:NSObject,NSApplicationDelegate {
         }.defaultSize(width:1080,height:680)
         .commands {
             CommandGroup(after:.appInfo){
-                Button("更新与代理…"){updates.showing=true}.keyboardShortcut("u",modifiers:[.command,.shift])
+                Button("生物识别与隐私…"){model.bio.open()}.disabled(model.bio.locked)
+                Button("锁定 Orbit Play"){model.bio.lock("手动锁定")}.keyboardShortcut("l",modifiers:[.command,.shift]).disabled(model.bio.locked)
+                Button("更新与代理…"){updates.showing=true}.disabled(model.bio.locked).keyboardShortcut("u",modifiers:[.command,.shift])
             }
             CommandGroup(after:.pasteboard){
                 Divider()

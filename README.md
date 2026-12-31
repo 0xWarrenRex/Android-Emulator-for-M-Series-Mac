@@ -33,6 +33,18 @@ Google Android Emulator and the Google Play ARM64 API 35 image are installed sep
 
 系统镜像、模拟器引擎单独安装，更新客户端时保留运行环境及存档。默认数据分区为 16 GB。部分游戏会限制模拟器、自由窗口或粘贴功能。Android 应用是否能同时保持前台由系统和应用共同决定，输入焦点只有一个。
 
+## 生物识别与隐私 · Biometrics and privacy
+
+![生物识别与隐私设置 · Optional biometric controls](docs/images/privacy.png)
+
+点顶部指纹图标打开设置。全部默认关闭。⇧⌘L 手动锁定客户端。启动验证、闲置锁定、休眠锁定和应用锁只遮挡 Orbit Play 的界面，应用检测有延迟。安卓仍在运行，ADB、音频和已授权的摄像头可继续工作，不适合保护敏感数据。
+
+- 开启 Touch ID 桥接后，点「安卓指纹录入」，按 Android 提示自行设置屏幕锁。每次需要触摸时，通过 Mac Touch ID 发送一次虚拟指纹 1。必要时再次点击侧栏指纹按钮。所有已获 Mac 授权的手指对应同一个虚拟编号。安卓收不到真实指纹，虚拟传感器仍可被其他模拟器工具操作，仅供测试。
+- 「录入人脸」先要求 Mac 系统验证，再通过内置相机采集正面和转头样本。使用 Vision 和本地 SFace 模型，特征保存在本机钥匙串，可随时删除。人脸仅解锁 Orbit Play 界面，不发送安卓指纹。二维图像可能被照片或视频欺骗，误识率未校准。
+- 「查找摄像头」需用户授权。选择设备后重启安卓，Android 内还需给具体应用授权。相机顺序可能变化。不要使用这些功能代替支付、安全登录或实名认证。
+
+Open the fingerprint icon to opt in. Shift-Command-L conceals the client. App detection may briefly expose content and does not isolate Android or restrict ADB. Touch ID confirms a single simulated sensor contact per request. The built-in camera can unlock the client using local SFace matching with a head-turn challenge. The template is stored in the local Keychain. This experimental 2D feature may accept a replay. Hardware tests with an enrolled user and physical webcam are pending. These controls are unsuitable for payments or high-assurance verification.
+
 ## 更新与代理 · Updates and proxies
 
 ![更新与代理设置 · GitHub update and proxy settings](docs/images/updates.png)
@@ -47,9 +59,11 @@ Open Updates and Proxies with Shift-Command-U. The app checks at launch and ever
 
 ## 构建 · Build
 
-需要 Swift 和 macOS SDK、Go（见 bridge/go.mod）、JDK 17 或更新版本、Android SDK Platform 35 和 Build Tools 35.0.0。设置 ANDROID_HOME 后执行下列命令。
+需要 Swift 和 macOS SDK、Go（见 bridge/go.mod）、JDK 17 或更新版本、Android SDK Platform 35 和 Build Tools 35.0.0。本地模型来自 [OpenCV Zoo SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface)，经校验并转换到 Core ML，许可见 [Apache 2.0](Licenses/SFace.txt)。需要完整 Xcode 和 Python 3.13 环境。设置 ANDROID_HOME 后执行下列命令。
 
 ```sh
+python3 -m pip install coremltools==9.0 onnx==1.24.0 numpy==2.3.5
+bash scripts/test-bio.sh
 bash build.sh
 ```
 
@@ -57,8 +71,8 @@ The app is written to dist. The bridge uses the checked-in protobuf bindings. An
 
 ## 发布 · Publishing
 
-维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的四张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
+维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的五张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
 
-Refresh the four screenshots under `docs/images` before releasing. The publishing script checks their README references and embeds commit-pinned images in the release notes.
+Refresh the five screenshots under `docs/images` before releasing. The publishing script checks their README references and embeds commit-pinned images in the release notes.
 
 For a new independent distribution, run `swift scripts/key.swift` on the publishing Mac and record only its public output in release.pub. Configure your own repository in Release.swift and scripts/publish.sh before building. Existing clients accept only their embedded key. Keep the private release key and Android keystore outside Git and back them up securely.
