@@ -1,0 +1,64 @@
+Orbit Play 个人学习许可协议
+Copyright © 2026 0xWarrenRex. 保留所有权利。
+
+仅供个人学习使用。禁止商业使用，禁止二次开发。
+
+1. 适用范围
+本协议适用于 Orbit Play 权利人有权许可的原创源代码、可执行程序、
+资源和文档。第三方组件及其许可声明另见第 4 条。
+
+2. 允许的用途
+自然人仅可为个人、非商业学习目的，阅读、下载、在自己的设备上
+编译、安装和运行未经修改的本项目，并保留必要的本地副本。
+使用程序内置设置、调整设备容量或键位等正常配置不属于二次开发。
+
+3. 使用限制
+未经权利人事先书面许可，不得进行下列活动：
+- 商业使用，包括销售、出租、收费服务、商业产品集成、广告变现
+  或用于企业经营活动。
+- 二次开发，包括修改源代码或程序、移植、改编、提取原创代码
+  用于其他项目、换名换标或制作衍生版本，即使免费或仅供自用。
+- 再分发，包括重新打包发布、提供镜像下载或向他人再许可。
+
+4. 权利边界
+第三方组件、模型及工具遵循各自的许可条款，相关声明见 Licenses/
+及各组件随附文件。本协议不限制第三方许可独立授予的权利，也不限制
+适用法律不允许排除的权利或 GitHub 服务条款允许的站内操作
+（包括查看和 Fork 公开仓库）。除此之外未明确授予的权利均予保留。
+
+中英文如有不一致，以中文为准。
+
+Orbit Play Personal Learning License
+Copyright © 2026 0xWarrenRex. All rights reserved.
+
+Personal learning only. Commercial use and derivative development are prohibited.
+
+1. Scope
+This license covers the original source code, executables, assets and
+documentation that the Orbit Play rights holder is entitled to license.
+Section 4 addresses third-party materials.
+
+2. Permitted use
+Individuals may read, download, compile, install and run the unmodified
+project on their own devices and keep necessary local copies solely for
+personal, noncommercial learning. Normal configuration through built-in
+settings, such as changing storage capacity or key mappings, is permitted.
+
+3. Restrictions
+Without prior written permission from the rights holder, you may not:
+- Use the project commercially, including sales, rentals, paid services,
+  commercial integration, advertising revenue or business operations.
+- Modify, port or adapt the source or software, reuse original code in
+  other projects, rebrand the project or create derivative versions,
+  even if free of charge or for private use.
+- Redistribute, repackage for publication, mirror or sublicense the project.
+
+4. Reserved rights and exceptions
+Third-party components, models and tools remain subject to their respective
+licenses. See Licenses/ and the notices supplied with those materials.
+This license does not limit rights independently granted by third-party
+licenses, rights that cannot be excluded under applicable law, or actions
+permitted within GitHub under its Terms of Service, including viewing and
+forking public repositories. All other rights not expressly granted are reserved.
+
+The Chinese text controls in case of any discrepancy.

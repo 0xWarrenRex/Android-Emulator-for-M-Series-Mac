@@ -12,6 +12,9 @@ done
 cat RELEASE.md
 cat <<MARKDOWN
 
+> [使用许可 · License](https://github.com/0xWarrenRex/OrbitPlay/blob/$commit/LICENSE) · 仅供个人学习使用，禁止商用、二次开发及再分发。
+> Personal learning only. No commercial use, derivative development or redistribution.
+
 ## 效果图 · Screenshots
 
 ![多窗口 · Multi-window]($base/client.png)

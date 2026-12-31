@@ -5,6 +5,11 @@ Android 15 desktop and multi-window player for Apple silicon Macs.
 
 [下载稳定版 · Latest release](https://github.com/0xWarrenRex/OrbitPlay/releases/latest) · [发布说明 · Release notes](RELEASE.md)
 
+> **[使用许可](LICENSE) · 仅供个人学习使用，禁止商用、二次开发及再分发。**
+> 仅允许为个人学习编译和运行未修改的版本。第三方组件遵循[各自的许可](Licenses/)。
+>
+> **[License](LICENSE) · Personal learning only.** Commercial use, derivative development and redistribution are prohibited. Third-party licenses remain in effect.
+
 ## 效果图 · Screenshots
 
 ![Orbit Play 多窗口 · Four Android apps in Orbit Play](docs/images/client.png)
@@ -76,10 +81,8 @@ bash build.sh
 
 The app is written to dist. The bridge uses the checked-in protobuf bindings. Android modules use an automatically created local development keystore. Do not distribute signing keys. Local builds that use different APK signing keys cannot overwrite existing helper apps in an existing emulator.
 
-## 发布 · Publishing
+## 维护者发布流程 · Maintainer publishing
 
-维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的五张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
+维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的六张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
 
-Refresh the five screenshots under `docs/images` before releasing. The publishing script checks their README references and embeds commit-pinned images in the release notes.
-
-For a new independent distribution, run `swift scripts/key.swift` on the publishing Mac and record only its public output in release.pub. Configure your own repository in Release.swift and scripts/publish.sh before building. Existing clients accept only their embedded key. Keep the private release key and Android keystore outside Git and back them up securely.
+Refresh the six screenshots under `docs/images` before releasing. The publishing script checks their README references and embeds commit-pinned images in the release notes.

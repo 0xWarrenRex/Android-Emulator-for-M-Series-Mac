@@ -18,6 +18,7 @@ cp OrbitLink "$app/MacOS/"
 cp launch.sh setup.sh Scan.apk Pulse.apk Dash.apk Orbit.icns release.pub "$app/Resources/"
 if [[ ! -f SFace.mlmodel ]]; then python3 scripts/face_model.py; fi
 xcrun coremlcompiler compile SFace.mlmodel "$app/Resources/" >/dev/null
+cp LICENSE "$app/Resources/LICENSE"
 cp -R Licenses "$app/Resources/"
 chmod -R u+w "$app"
 cat > "$app/Info.plist" <<PLIST

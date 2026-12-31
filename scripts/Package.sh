@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+cmp LICENSE "dist/Orbit Play.app/Contents/Resources/LICENSE"
 mkdir -p dist
 bin=$(mktemp -d)
 trap 'rm -rf "$bin"' EXIT
