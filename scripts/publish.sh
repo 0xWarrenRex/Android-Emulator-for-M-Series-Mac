@@ -23,6 +23,6 @@ trap 'rm -rf "$temp"' EXIT
 swiftc -parse-as-library Release.swift scripts/Verify.swift -o "$temp/verify"
 "$temp/verify"
 bash scripts/screenshots.sh > "$temp/notes.md"
-gh release create "v$version" -R "$repo" --target "$(git rev-parse HEAD)" --draft --title "Orbit Play v$version" --notes-file "$temp/notes.md" dist/OrbitPlay-arm64.zip dist/orbit.json setup.sh
+gh release create "v$version" -R "$repo" --target "$(git rev-parse HEAD)" --draft --title "安卓模拟器 for M系列 Mac v$version" --notes-file "$temp/notes.md" dist/OrbitPlay-arm64.zip dist/orbit.json setup.sh
 gh release edit "v$version" -R "$repo" --draft=false --latest
 "$temp/verify" --remote

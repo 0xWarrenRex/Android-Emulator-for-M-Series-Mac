@@ -129,7 +129,7 @@ struct UpdatePanel:View {
             HStack{
                 Text("更新与代理").font(.title2.bold())
                 Spacer()
-                Text("Orbit Play  "+installedVersion).foregroundStyle(mint)
+                Text("安卓模拟器 for M系列 Mac  "+installedVersion).foregroundStyle(mint)
             }
             Toggle("启动时和每 6 小时检查一次新版本",isOn:$automatic)
             Divider()

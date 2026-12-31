@@ -1,4 +1,4 @@
-## Orbit Play v3.4.0
+## 安卓模拟器 for M系列 Mac v3.4.1
 
-- 关机后可扩大当前设备容量。先验证副本的容量、应用和数据目录，再切换并保留原盘作为恢复点。支持 Android 15 Play ARM64 r9 和 APFS。
-- Expand the current device while powered off. Orbit Play checks capacity, apps and data directories on a clone before switching, keeping the original disk for rollback. Requires Android 15 Play ARM64 r9 and APFS.
+- Orbit Play 更名为「安卓模拟器 for M系列 Mac」，保留自动更新、设备和存档路径。关机后可在「设备与性能」扩容并切换恢复点。
+- Orbit Play is now 安卓模拟器 for M系列 Mac. Existing updates, devices and saves stay in place. Power off Android to expand storage or switch recovery points.

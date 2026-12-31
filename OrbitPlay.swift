@@ -138,7 +138,7 @@ struct Shelf:View {
                 if vm.games.isEmpty {
                     VStack(spacing:16){
                         Image(systemName:"gamecontroller.fill").font(.system(size:66)).foregroundStyle(mint)
-                        Text(vm.ready ? "正在加载应用库":"Orbit Play").font(.title.bold())
+                        Text(vm.ready ? "正在加载应用库":"安卓模拟器 for M系列 Mac").font(.title.bold())
                         Text("安卓启动后可安装 APK，或试玩两款内置游戏。").foregroundStyle(.secondary)
                     }.frame(maxWidth:.infinity,minHeight:250).background(rail,in:RoundedRectangle(cornerRadius:18))
                 }else{
@@ -292,7 +292,7 @@ struct MainWindow:View {
             if !vm.immersive || vm.library {
                 HStack(spacing:11){
                     Image(systemName:"gamecontroller.fill").font(.title2).foregroundStyle(mint)
-                    Text("Orbit Play").font(.system(size:17,weight:.bold,design:.rounded))
+                    Text("安卓模拟器 for M系列 Mac").font(.system(size:16,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.75)
                     Divider().frame(height:20)
                     if vm.ready {
                         Button("桌面"){vm.library=false;vm.android(3)}.disabled(vm.busy).buttonStyle(.plain)
@@ -321,7 +321,7 @@ struct MainWindow:View {
             if let next=updates.available,!updates.dismissed,!vm.immersive {
                 HStack{
                     Image(systemName:"arrow.down.circle.fill").foregroundStyle(mint)
-                    Text("Orbit Play "+next.version+" 可用")
+                    Text("安卓模拟器 for M系列 Mac "+next.version+" 可用")
                     Spacer()
                     Button("查看更新"){updates.showing=true}
                     Button("稍后"){updates.dismissed=true}
@@ -394,7 +394,7 @@ class AppDelegate:NSObject,NSApplicationDelegate {
         if player?.maintaining==true {return .terminateCancel}
         guard let p=player,p.ready || p.state=="启动中" else{return .terminateNow}
         let alert=NSAlert()
-        alert.messageText="退出 Orbit Play 并关闭安卓？"
+        alert.messageText="退出 安卓模拟器 for M系列 Mac 并关闭安卓？"
         alert.informativeText=p.busy ? "APK 正在安装，建议安装完成后再退出。" : "未保存的游戏进度可能丢失。"
         alert.addButton(withTitle:"取消")
         alert.addButton(withTitle:"退出并关机")
@@ -411,7 +411,7 @@ class AppDelegate:NSObject,NSApplicationDelegate {
     @StateObject var model=Player()
     @StateObject var updates=Updater()
     var body:some Scene {
-        Window("Orbit Play",id:"main"){MainWindow(updates:updates,vm:model)
+        Window("安卓模拟器 for M系列 Mac",id:"main"){MainWindow(updates:updates,vm:model)
             .onAppear{delegate.player=model}
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)){_ in
                 model.releaseAll()
@@ -425,7 +425,7 @@ class AppDelegate:NSObject,NSApplicationDelegate {
         .commands {
             CommandGroup(after:.appInfo){
                 Button("生物识别与隐私…"){model.bio.open()}.disabled(model.bio.locked)
-                Button("锁定 Orbit Play"){model.bio.lock("手动锁定")}.keyboardShortcut("l",modifiers:[.command,.shift]).disabled(model.bio.locked)
+                Button("锁定 安卓模拟器 for M系列 Mac"){model.bio.lock("手动锁定")}.keyboardShortcut("l",modifiers:[.command,.shift]).disabled(model.bio.locked)
                 Button("更新与代理…"){updates.showing=true}.disabled(model.bio.locked).keyboardShortcut("u",modifiers:[.command,.shift])
             }
             CommandGroup(after:.pasteboard){

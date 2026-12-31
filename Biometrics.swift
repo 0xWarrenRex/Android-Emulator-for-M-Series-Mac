@@ -134,7 +134,7 @@ final class BioGuard:ObservableObject {
         }
     }
     func unlock(){allowed=active;suppressUntil=Date().addingTimeInterval(5);locked=false;message="";player?.poll()}
-    func macUnlock(strict:Bool){authenticate("解锁 Orbit Play",strict:strict){self.unlock()}}
+    func macUnlock(strict:Bool){authenticate("解锁 安卓模拟器 for M系列 Mac",strict:strict){self.unlock()}}
     func sendFinger(_ request:FingerRequest){
         guard !locked,bridge,request==fingerprint,!busy else{return}
         let purpose=request.enrolling ? "向安卓设置发送一次虚拟指纹，用于录入" : "向安卓发送一次虚拟指纹，当前请求来自 "+request.owner
@@ -186,7 +186,7 @@ final class BioGuard:ObservableObject {
     }
     func open(){
         guard !locked,!busy else{return}
-        if enabled {authenticate("修改 Orbit Play 生物识别与隐私设置"){self.panel=true}}
+        if enabled {authenticate("修改 安卓模拟器 for M系列 Mac 生物识别与隐私设置"){self.panel=true}}
         else {panel=true}
     }
 }
@@ -204,7 +204,7 @@ struct BioPanel:View {
             }
             Divider()
             Group{
-                Toggle("打开 Orbit Play 前验证身份",isOn:$bio.launch)
+                Toggle("打开 安卓模拟器 for M系列 Mac 前验证身份",isOn:$bio.launch)
                 HStack{
                     Picker("闲置自动锁定",selection:$bio.timeout){
                         Text("关闭").tag(0)
@@ -252,7 +252,7 @@ struct BioPanel:View {
                         bio.authenticate("确认录入本机人脸模板"){bio.faceCheck(enroll:true)}
                     }
                 }
-                Text("仅用于 Orbit Play 界面解锁。内置摄像头在本机比对，模板存入钥匙串，不保存照片。二维识别可能被照片或视频欺骗。")
+                Text("仅用于 安卓模拟器 for M系列 Mac 界面解锁。内置摄像头在本机比对，模板存入钥匙串，不保存照片。二维识别可能被照片或视频欺骗。")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 Divider()
                 HStack{
@@ -282,7 +282,7 @@ struct LockScreen:View {
     var body:some View{
         VStack(spacing:18){
             Image(systemName:"lock.fill").font(.system(size:42)).foregroundStyle(mint)
-            Text("Orbit Play 已锁定").font(.title.bold())
+            Text("安卓模拟器 for M系列 Mac 已锁定").font(.title.bold())
             Text(bio.reason).foregroundStyle(.secondary)
             if bio.busy {ProgressView();Button("取消"){bio.cancel()}}
             else {

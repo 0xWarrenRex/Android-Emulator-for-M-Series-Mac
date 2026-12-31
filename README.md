@@ -1,4 +1,4 @@
-# Orbit Play
+# 安卓模拟器 for M系列 Mac
 
 Android 15 desktop and multi-window player for Apple silicon Macs.
 适用于 Apple 芯片 Mac 的 Android 15 桌面与多窗口游戏客户端。
@@ -10,9 +10,11 @@ Android 15 desktop and multi-window player for Apple silicon Macs.
 >
 > **[License](LICENSE) · Personal learning only.** Commercial use, derivative development and redistribution are prohibited. Third-party licenses remain in effect.
 
+原名 Orbit Play。为兼容旧版自动更新，仓库地址、安装包文件名和应用标识保持不变，已有设备和存档沿用原目录。
+
 ## 效果图 · Screenshots
 
-![Orbit Play 多窗口 · Four Android apps in Orbit Play](docs/images/client.png)
+![安卓模拟器 for M系列 Mac 多窗口 · Four Android apps in 安卓模拟器 for M系列 Mac](docs/images/client.png)
 
 时钟、两款游戏和设置在同一台虚拟设备上运行。上图将实测的安卓画面载入 macOS 客户端视图。
 The macOS client view above displays a captured Android session with Clock, two games and Settings.
@@ -32,7 +34,7 @@ The macOS client view above displays a captured Android session with Clock, two 
 
 1. 使用 macOS 14 或更新系统及 Apple 芯片。安装 [Android SDK 命令行工具](https://developer.android.com/studio#command-line-tools-only)，确保终端能运行 `sdkmanager`。Requires macOS 14 or later on Apple silicon with Android SDK command-line tools on PATH.
 2. 从同一个 Release 下载 `setup.sh` 和 `OrbitPlay-arm64.zip`。阅读脚本，在下载目录运行 `bash setup.sh`，按提示处理 SDK 许可。已有 Orbit Play 运行环境可以跳过脚本。Download both assets. Review and run the setup script from its download directory if this is your first installation.
-3. 解压后把 Orbit Play 放入当前用户可写的应用程序目录再启动。应用使用本地签名，未做 Apple 公证。Extract the app into a writable Applications folder. The build is ad hoc signed and has not been notarized by Apple.
+3. 解压后把 `Orbit Play.app` 放入当前用户可写的应用程序目录再启动。应用使用本地签名，未做 Apple 公证。Extract the app into a writable Applications folder. The build is ad hoc signed and has not been notarized by Apple.
 
 Google Android Emulator and the Google Play ARM64 API 35 image are installed separately by sdkmanager and subject to Google's terms. The release does not bundle them. The runtime and user data share the Orbit15 folder under the current user's Library/Application Support. Keep this folder when upgrading. Power off Android before backing up.
 
@@ -49,16 +51,16 @@ Google Android Emulator and the Google Play ARM64 API 35 image are installed sep
 
 部分游戏可能要求重新登录或重新验证设备。请勿在未验证进度前删除恢复点。侧栏可休眠或唤醒安卓，锁屏时自动暂停游戏键位映射。
 
-Power off Android and open Device & Performance. Enter a larger total capacity for the current device. Expansion requires APFS and Android 15 Google Play ARM64 r9 (12592187). The first run downloads a verified Google APIs maintenance image (about 1.78 GB) under the Android SDK agreement. Orbit Play runs resize2fs with elevated privileges on a local clone, then reboots the clone under the original Play image and checks identity, packages, data directories and usable space before switching. Your PIN stays on Android. Keep an independent backup and verify game progress after unlocking. Some apps may require sign-in. Switch recovery points while powered off to undo or redo the last change. Device histories stay separate.
+Power off Android and open Device & Performance. Enter a larger total capacity for the current device. Expansion requires APFS and Android 15 Google Play ARM64 r9 (12592187). The first run downloads a verified Google APIs maintenance image (about 1.78 GB) under the Android SDK agreement. 安卓模拟器 for M系列 Mac runs resize2fs with elevated privileges on a local clone, then reboots the clone under the original Play image and checks identity, packages, data directories and usable space before switching. Your PIN stays on Android. Keep an independent backup and verify game progress after unlocking. Some apps may require sign-in. Switch recovery points while powered off to undo or redo the last change. Device histories stay separate.
 
 ## 生物识别与隐私 · Biometrics and privacy
 
 ![生物识别与隐私设置 · Optional biometric controls](docs/images/privacy.png)
 
-点顶部指纹图标打开设置。全部默认关闭。⇧⌘L 手动锁定客户端。启动验证、闲置锁定、休眠锁定和应用锁只遮挡 Orbit Play 的界面，应用检测有延迟。安卓仍在运行，ADB、音频和已授权的摄像头可继续工作，不适合保护敏感数据。
+点顶部指纹图标打开设置。全部默认关闭。⇧⌘L 手动锁定客户端。启动验证、闲置锁定、休眠锁定和应用锁只遮挡 安卓模拟器 for M系列 Mac 的界面，应用检测有延迟。安卓仍在运行，ADB、音频和已授权的摄像头可继续工作，不适合保护敏感数据。
 
 - 开启 Touch ID 桥接后，点「安卓指纹录入」，按 Android 提示自行设置屏幕锁。每次需要触摸时，通过 Mac Touch ID 发送一次虚拟指纹 1。必要时再次点击侧栏指纹按钮。所有已获 Mac 授权的手指对应同一个虚拟编号。安卓收不到真实指纹，虚拟传感器仍可被其他模拟器工具操作，仅供测试。
-- 「录入人脸」先要求 Mac 系统验证，再通过内置相机采集正面和转头样本。使用 Vision 和本地 SFace 模型，特征保存在本机钥匙串，可随时删除。人脸仅解锁 Orbit Play 界面，不发送安卓指纹。二维图像可能被照片或视频欺骗，误识率未校准。
+- 「录入人脸」先要求 Mac 系统验证，再通过内置相机采集正面和转头样本。使用 Vision 和本地 SFace 模型，特征保存在本机钥匙串，可随时删除。人脸仅解锁 安卓模拟器 for M系列 Mac 界面，不发送安卓指纹。二维图像可能被照片或视频欺骗，误识率未校准。
 - 「查找摄像头」需用户授权。选择设备后重启安卓，Android 内还需给具体应用授权。相机顺序可能变化。不要使用这些功能代替支付、安全登录或实名认证。
 
 Open the fingerprint icon to opt in. Shift-Command-L conceals the client. App detection may briefly expose content and does not isolate Android or restrict ADB. Touch ID confirms a single simulated sensor contact per request. The built-in camera can unlock the client using local SFace matching with a head-turn challenge. The template is stored in the local Keychain. This experimental 2D feature may accept a replay. Hardware tests with an enrolled user and physical webcam are pending. These controls are unsuitable for payments or high-assurance verification.

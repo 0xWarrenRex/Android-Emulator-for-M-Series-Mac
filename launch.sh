@@ -49,7 +49,7 @@ gpu=host
 if [[ "${2:-host}" == software ]]; then gpu=software; fi
 cat > "$dir/config.ini" <<CFG
 AvdId=OrbitPlay
-avd.ini.displayname=Orbit Play
+avd.ini.displayname=安卓模拟器 for M系列 Mac
 abi.type=arm64-v8a
 hw.cpu.arch=arm64
 hw.cpu.ncore=${4:-4}

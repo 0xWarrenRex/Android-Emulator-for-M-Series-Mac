@@ -94,7 +94,7 @@ final class FaceScan:NSObject,AVCaptureVideoDataOutputSampleBufferDelegate {
             guard let self=self else{return}
             self.queue.async{ [self] in
                 guard !self.ended else{return}
-                guard granted else{self.finish(nil,"请在系统设置中允许 Orbit Play 使用摄像头");return}
+                guard granted else{self.finish(nil,"请在系统设置中允许 安卓模拟器 for M系列 Mac 使用摄像头");return}
                 do {
                     guard let cam=AVCaptureDevice.default(.builtInWideAngleCamera,for:.video,position:.unspecified),
                           let url=Bundle.main.url(forResource:"SFace",withExtension:"mlmodelc") else{throw UpdateError("需要内置摄像头和本地人脸模型")}
