@@ -5,6 +5,17 @@ Android 15 desktop and multi-window player for Apple silicon Macs.
 
 [下载稳定版 · Latest release](https://github.com/0xWarrenRex/OrbitPlay/releases/latest) · [发布说明 · Release notes](RELEASE.md)
 
+## 效果图 · Screenshots
+
+![Orbit Play 多窗口 · Four Android apps in Orbit Play](docs/images/client.png)
+
+时钟、两款游戏和设置在同一台虚拟设备上运行。上图将实测的安卓画面载入 macOS 客户端视图。
+The macOS client view above displays a captured Android session with Clock, two games and Settings.
+
+| 平板桌面 · Tablet | 手机桌面 · Phone |
+| --- | --- |
+| <img src="docs/images/tablet.png" width="600" alt="Android 15 平板桌面"> | <img src="docs/images/phone.png" width="190" alt="Android 15 手机桌面"> |
+
 ## 功能 · Features
 
 - 桌面启动应用、拖入 APK 安装、手机和平板模式。Launch apps from the Android home screen, drop APK files to install and switch between phone and tablet layouts.
@@ -23,6 +34,8 @@ Google Android Emulator and the Google Play ARM64 API 35 image are installed sep
 系统镜像、模拟器引擎单独安装，更新客户端时保留运行环境及存档。默认数据分区为 16 GB。部分游戏会限制模拟器、自由窗口或粘贴功能。Android 应用是否能同时保持前台由系统和应用共同决定，输入焦点只有一个。
 
 ## 更新与代理 · Updates and proxies
+
+![更新与代理设置 · GitHub update and proxy settings](docs/images/updates.png)
 
 打开右上角下载图标或按 ⇧⌘U。默认启动时和运行期间每 6 小时检查 GitHub 最新稳定版。也可手动「保存并检查」。发现新版后显示应用内提醒，下载前由用户确认。保存进度、关闭安卓后，选择「安装并重启」。
 
@@ -44,6 +57,8 @@ The app is written to dist. The bridge uses the checked-in protobuf bindings. An
 
 ## 发布 · Publishing
 
-维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
+维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的四张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
+
+Refresh the four screenshots under `docs/images` before releasing. The publishing script checks their README references and embeds commit-pinned images in the release notes.
 
 For a new independent distribution, run `swift scripts/key.swift` on the publishing Mac and record only its public output in release.pub. Configure your own repository in Release.swift and scripts/publish.sh before building. Existing clients accept only their embedded key. Keep the private release key and Android keystore outside Git and back them up securely.
