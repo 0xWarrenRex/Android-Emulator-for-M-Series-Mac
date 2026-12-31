@@ -19,9 +19,22 @@ extension Player {
         for code in hardware {stream.send("K \(code) 1")}
         hardware.removeAll();keys.removeAll();held.removeAll();fingers.removeAll();pointerDown=false
     }
+    func handleModifier(_ code:UInt16,_ flags:NSEvent.ModifierFlags){
+        let flag:NSEvent.ModifierFlags
+        switch code {
+        case 56,60: flag = .shift
+        case 58,61: flag = .option
+        case 59,62: flag = .control
+        case 57: flag = .capsLock
+        default: return
+        }
+        let down=flags.contains(flag)
+        if down {hardware.insert(code)} else {hardware.remove(code)}
+        stream.send("K \(code) \(down ? 0:1)")
+    }
     func handle(_ code:UInt16,_ key:String,_ down:Bool,_ repeated:Bool){
-        if repeated {return}
-        if layout.enabled,let center=layout.points[stick],directions.contains(key) {
+        if !locked,layout.enabled,let center=layout.points[stick],directions.contains(key) {
+            if repeated {return}
             if down {keys.insert(key)}else{keys.remove(key)}
             if keys.isEmpty {if let point=fingers[1]{touch(1,point,false)};return}
             if fingers[1]==nil{touch(1,center,true)}
@@ -30,7 +43,8 @@ extension Player {
             let ratio=rotation%2==0 ? 9.0/16:16.0/9
             let distance=layout.radius/max(1,hypot(dx,dy))
             touch(1,CGPoint(x:center.x+dx*distance/max(1,ratio),y:center.y+dy*distance*min(1,ratio)),true)
-        }else if layout.enabled,let point=layout.points[key] {
+        }else if !locked,layout.enabled,let point=layout.points[key] {
+            if repeated {return}
             if down {
                 if let slot=(2...9).first(where:{fingers[$0]==nil}){held[key]=slot;touch(slot,point,true)}
             }else if let slot=held.removeValue(forKey:key){touch(slot,point,false)}

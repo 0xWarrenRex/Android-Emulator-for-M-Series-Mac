@@ -72,7 +72,7 @@ func configureDisplay(_ style:String){
     let size=device("shell","wm","size")
     let tablet=style != "phone"
     let dpi=tablet ? (size.contains("1080") ? "270":"180"):"reset"
-    _=device("shell","settings put global enable_freeform_support 1; wm density "+dpi+"; wm user-rotation lock "+(tablet ? "1":"0"))
+    _=device("shell","settings put global enable_freeform_support 1; settings put secure show_ime_with_hard_keyboard 1; wm density "+dpi+"; wm user-rotation lock "+(tablet ? "1":"0"))
 }
 struct WorkspacePicker:View {
     @ObservedObject var vm:Player

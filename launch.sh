@@ -13,6 +13,37 @@ case "${1:-720}" in
 esac
 gpu=host
 if [[ "${2:-host}" == software ]]; then gpu=software; fi
+raw_disk="${6:-64G}"
+raw_gb="${raw_disk%[Gg]}"
+if [[ "$raw_gb" =~ ^[0-9]+$ ]]; then
+    disk_gb=$((10#$raw_gb))
+    if (( disk_gb < 16 )); then disk_gb=16; fi
+    if (( disk_gb > 1024 )); then disk_gb=1024; fi
+else
+    disk_gb=64
+fi
+disk="${disk_gb}G"
+target_bytes=$((disk_gb * 1073741824))
+qimg="$ANDROID_HOME/emulator/qemu-img"
+raw="$dir/userdata-qemu.img"
+qcow="$dir/userdata-qemu.img.qcow2"
+if [[ -x "$qimg" && ( -f "$qcow" || -f "$raw" ) ]]; then
+    probe="$raw"
+    [[ -f "$qcow" ]] && probe="$qcow"
+    info=$("$qimg" info "$probe" 2>/dev/null || true)
+    cur_bytes=$(printf '%s\n' "$info" | sed -n 's/.*virtual size:.*(\([0-9]*\) bytes).*/\1/p' | head -n1)
+    if [[ -n "$cur_bytes" ]]; then
+        if (( cur_bytes > target_bytes )); then
+            disk="$(((cur_bytes + 1073741823) / 1073741824))G"
+        elif (( target_bytes > cur_bytes )); then
+            if [[ -f "$qcow" && -f "$raw" ]] && printf '%s\n' "$info" | grep -q 'backing file:.*userdata-qemu\.img'; then
+                if "$qimg" commit "$qcow" 2>/dev/null; then
+                    rm -f "$qcow"
+                fi
+            fi
+        fi
+    fi
+fi
 cat > "$dir/config.ini" <<CFG
 AvdId=OrbitPlay
 avd.ini.displayname=Orbit Play
@@ -36,7 +67,7 @@ hw.accelerometer=yes
 hw.sensors.orientation=yes
 hw.device.name=OrbitPlay
 hw.device.manufacturer=Orbit
-disk.dataPartition.size=16G
+disk.dataPartition.size=$disk
 vm.heapSize=512
 showDeviceFrame=no
 skin.name=${w}x${h}

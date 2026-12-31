@@ -36,7 +36,7 @@ struct Screen:View {
                         .rotationEffect(.degrees(-90*Double(vm.rotation)))
                         .frame(width:w,height:h)
                     if vm.editing {Color.black.opacity(0.24)}
-                    if vm.editing || (vm.showKeys && vm.layout.enabled) {
+                    if vm.editing || (!vm.locked && vm.showKeys && vm.layout.enabled) {
                         ForEach(vm.layout.points.keys.sorted(),id:\.self){k in
                             if let pt=vm.layout.points[k] {
                                 let d=2*min(w,h)*vm.layout.radius
@@ -48,8 +48,18 @@ struct Screen:View {
                             }
                         }
                     }
+                    if vm.asleep {
+                        ZStack {
+                            Color.black.opacity(0.65)
+                            VStack(spacing:12){
+                                Image(systemName:"lock.fill").font(.system(size:32)).foregroundStyle(mint)
+                                Text("屏幕已休眠，点击唤醒").font(.headline)
+                            }
+                        }.onTapGesture{vm.wake()}
+                    }
                 }.frame(width:w,height:h).clipped().contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance:0).onChanged{v in
+                    if vm.asleep {vm.wake();return}
                     let pt=CGPoint(x:min(1,max(0,v.location.x/w)),y:min(1,max(0,v.location.y/h)))
                     if vm.editing {vm.place(pt)}else{vm.pointerDown=true;vm.touch(0,pt,true)}
                 }.onEnded{_ in
@@ -180,6 +190,23 @@ struct Options:View {
     @AppStorage("renderer") var renderer="host"
     @AppStorage("memory") var memory="4096"
     @AppStorage("cores") var cores="4"
+    @AppStorage("storage") var storage="64G"
+    @State var customStorage=""
+    @State var storageError=""
+    @discardableResult func applyCustomStorage()->Bool {
+        var text=customStorage.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+        if text.hasSuffix("GB") {text.removeLast(2)}
+        else if text.hasSuffix("G") {text.removeLast()}
+        guard let value=Int(text),(16...1024).contains(value) else {
+            storageError="请输入 16–1024 之间的整数"
+            return false
+        }
+        storageError=""
+        storage="\(value)G"
+        customStorage="\(value)"
+        vm.refreshStorage()
+        return true
+    }
     var body:some View {
         VStack(alignment:.leading,spacing:16){
             Text("设备与性能").font(.title2.bold())
@@ -190,15 +217,49 @@ struct Options:View {
             Picker("渲染",selection:$renderer){Text("硬件加速").tag("host");Text("软件兼容").tag("software")}
             Picker("处理器",selection:$cores){ForEach(["2","4","6"],id:\.self){Text($0+" 核").tag($0)}}
             Picker("内存",selection:$memory){Text("3 GB").tag("3072");Text("4 GB").tag("4096");Text("6 GB").tag("6144")}
-            Text("设备模式立即切换，其余配置重启安卓生效。安卓数据分区为 16 GB。").font(.callout).foregroundStyle(.secondary)
+            VStack(alignment:.leading,spacing:8){
+                HStack(spacing:6){
+                    Text("存储上限")
+                    Spacer()
+                    ForEach([32,64,128,256],id:\.self){gb in
+                        let tag="\(gb)G"
+                        Button("\(gb) GB"){
+                            storage=tag;customStorage="\(gb)";storageError=""
+                        }.buttonStyle(.bordered).tint(storage==tag ? mint:.secondary)
+                    }
+                }
+                HStack(spacing:8){
+                    Text("手动输入").font(.callout).foregroundStyle(.secondary)
+                    TextField("16–1024",text:$customStorage)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width:92)
+                        .onSubmit{applyCustomStorage()}
+                    Text("GB").font(.callout).foregroundStyle(.secondary)
+                    Button("应用"){applyCustomStorage()}
+                        .disabled(customStorage.trimmingCharacters(in:.whitespaces)==String(storageCapGB(storage)))
+                    if !storageError.isEmpty {
+                        Text(storageError).font(.caption).foregroundStyle(.orange)
+                    }
+                }
+            }
+            if !vm.storageSummary.isEmpty {
+                Text(vm.storageSummary).font(.callout).foregroundStyle(mint)
+            }
+            Text("设备模式立即切换，其余配置重启安卓生效。存储按需自动扩容至上限（默认 64 GB，可手动设置 16–1024 GB），不会立刻占满 Mac 硬盘，且不会缩小已有分区。").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Divider()
             HStack{
                 Button("数据目录"){NSWorkspace.shared.open(URL(fileURLWithPath:home))}
                 Button("日志"){NSWorkspace.shared.open(logURL)}
                 Spacer()
-                Button("完成"){vm.settings=false}.keyboardShortcut(.defaultAction)
+                Button("完成"){
+                    if customStorage.trimmingCharacters(in:.whitespaces)==String(storageCapGB(storage)) || applyCustomStorage() {
+                        vm.settings=false
+                    }
+                }.keyboardShortcut(.defaultAction)
             }
-        }.pickerStyle(.segmented).padding(26).frame(width:410).preferredColorScheme(.dark)
+        }.pickerStyle(.segmented).padding(26).frame(width:460).preferredColorScheme(.dark)
+        .onAppear{customStorage=String(storageCapGB(storage));storageError="";vm.refreshStorage()}
+        .onChange(of:storage){vm.refreshStorage()}
     }
 }
 struct MainWindow:View {
@@ -257,6 +318,7 @@ struct MainWindow:View {
                             Tool("doc.on.clipboard","粘贴 Mac 文字  ⌘V"){vm.pasteFromMac()}.disabled(!vm.pasteAvailable)
                             Tool("camera","截图"){vm.capture()}
                             Tool("rotate.right","切换横竖屏"){vm.rotate()}
+                            Tool(vm.asleep ? "sun.max.fill":"lock",vm.asleep ? "唤醒屏幕":"锁屏 / 唤醒",vm.asleep){vm.toggleScreen()}
                             Tool("arrow.up.left.and.arrow.down.right","隐藏工具栏，Esc 恢复"){vm.editing=false;vm.immersive=true}
                             Spacer()
                             Tool("chevron.left","返回"){vm.android(4)}

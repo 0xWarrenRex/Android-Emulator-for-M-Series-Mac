@@ -18,6 +18,13 @@ let stick="WASD"
 let buttonNames=["J","K","L","空格","Q","E","R","F","1","2","3","4","A","D","W","S"]
 let directions:Set<String>=["W","A","S","D"]
 let config=UserDefaults.standard
+func storageCapGB(_ raw:String)->Int {
+    var text=raw.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+    if text.hasSuffix("GB") {text.removeLast(2)}
+    else if text.hasSuffix("G") {text.removeLast()}
+    guard let value=Int(text) else {return 64}
+    return min(1024,max(16,value))
+}
 final class Player:ObservableObject {
     let stream=Stream()
     @Published var games=[Game]()
@@ -35,7 +42,13 @@ final class Player:ObservableObject {
     @Published var busy=false
     @Published var pasting=false
     @Published var immersive=false
+    @Published var locked=false
+    @Published var asleep=false
+    @Published var storageSummary=""
     var ready:Bool {state=="运行中"}
+    var pendingPrepare=false
+    var storageTick=0
+    var warnedStorage=false
     var running=false
     var polling=false
     var boot:Process?
@@ -69,9 +82,17 @@ final class Player:ObservableObject {
     func setup(){
         guard monitor==nil else{return}
         if let data=try? Data(contentsOf:path),let list=try? JSONDecoder().decode([Game].self,from:data){games=list}
-        monitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.keyUp]){ [weak self] e in
+        monitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.keyUp,.flagsChanged]){ [weak self] e in
             guard let p=self,!p.updating,!p.library,!p.settings,!p.choosing,!p.editing,p.ready,
                   NSApp.keyWindow?.sheetParent==nil,NSApp.keyWindow?.attachedSheet==nil else{return e}
+            if e.type == .flagsChanged {
+                p.handleModifier(e.keyCode,e.modifierFlags)
+                return e
+            }
+            if p.asleep {
+                if e.type == .keyDown && !e.isARepeat {p.wake()}
+                return nil
+            }
             let mods=e.modifierFlags.intersection([.command,.control,.option,.shift])
             if e.keyCode==9 && (mods == .command || mods == [.command,.shift] || mods == .control) {
                 if e.type == .keyDown && !e.isARepeat {p.pasteFromMac(clipboardOnly:mods.contains(.shift))}
@@ -97,11 +118,18 @@ final class Player:ObservableObject {
         DispatchQueue.global(qos:.utility).async {
             let live=owned()
             let booted=live && device("shell","getprop","sys.boot_completed")=="1"
-            let status=booted ? device("shell","dumpsys window displays | grep -E 'mCurrentFocus=|^    mRotation=|visible=true.*mode=freeform'"):""
+            let status=booted ? device("shell","dumpsys window displays | grep -E 'mCurrentFocus=|^    mRotation=|visible=true.*mode=freeform'; dumpsys window policy | grep -E 'showing=|mAwake=|isStatusBarKeyguard'; echo CE=$(getprop sys.user.0.ce_available)"):""
             let lines=status.split(separator:"\n")
-            let focus=lines.first{$0.contains("mCurrentFocus=")}?.split(separator:" ").first{$0.contains("/")}?.split(separator:"/").first.map(String.init)
-            let angle=lines.first{$0.contains("mRotation=")}?.split(separator:"=").dropFirst().first?.prefix(1)
-            let r=Int(String(angle ?? "")) ?? 0
+            let focusLine=lines.first{$0.contains("mCurrentFocus=")} ?? ""
+            let focus=focusLine.split(separator:" ").first{$0.contains("/")}?.split(separator:"/").first.map(String.init)
+            let rotLine=lines.first{$0.contains("mRotation=")} ?? ""
+            let rotVal=rotLine.split(separator:"=").dropFirst().first.map{String($0).trimmingCharacters(in:.whitespaces)} ?? ""
+            let r=Int(rotVal.prefix(1)) ?? (rotVal.contains("270") ? 3 : rotVal.contains("180") ? 2 : rotVal.contains("90") ? 1 : 0)
+            let hasCE=lines.contains{$0.hasPrefix("CE=")}
+            let ceUnlocked = !hasCE || lines.contains("CE=true")
+            let keyguardLocked = !ceUnlocked || status.contains("showing=true") || status.contains("isStatusBarKeyguard=true")
+            let isLocked = keyguardLocked || focusLine.contains("NotificationShade") || focusLine.contains("Keyguard") || focusLine.contains("Bouncer")
+            let isAsleep = status.contains("mAwake=false")
             let conflict = !live && device("get-state")=="device"
             DispatchQueue.main.async { [self] in
                 polling=false
@@ -110,6 +138,11 @@ final class Player:ObservableObject {
                 if booted {
                     let fresh = !ready
                     state="运行中"
+                    if isLocked != locked {
+                        locked=isLocked
+                        if isLocked {releaseAll()}
+                    }
+                    asleep=isAsleep
                     if !stream.started && !library {releaseAll();stream.connect()}
                     let pkg=focus ?? package
                     let isWindow=status.contains("mode=freeform")
@@ -121,11 +154,20 @@ final class Player:ObservableObject {
                             layout.points=[stick:CGPoint(x:0.17,y:0.73),"J":CGPoint(x:0.84,y:0.73)]
                         }
                     }
-                    if fresh {autoStart=false;library=false;refresh(prepare:true)}
+                    if fresh {
+                        autoStart=false;library=false;warnedStorage=false
+                        if keyguardLocked {pendingPrepare=true}
+                        else {pendingPrepare=false;refresh(prepare:true)}
+                        refreshStorage()
+                    } else if !keyguardLocked && pendingPrepare {
+                        pendingPrepare=false;refresh(prepare:true);refreshStorage()
+                    }
+                    storageTick+=1
+                    if storageTick>=30 && !keyguardLocked {storageTick=0;refreshStorage()}
                 }else if live || boot?.isRunning==true {
                     if state != "关机中" {state="启动中"}
                 }else{
-                    running=false
+                    running=false;locked=false;asleep=false;pendingPrepare=false
                     if stream.started {stream.disconnect()}
                     if !library {library=true}
                     if state != "启动失败" {state=conflict ? "端口占用":"已关机"}
@@ -142,8 +184,9 @@ final class Player:ObservableObject {
         let q=config.string(forKey:"quality") ?? "720",gpu=config.string(forKey:"renderer") ?? "host"
         let ram=config.string(forKey:"memory") ?? "4096",cores=config.string(forKey:"cores") ?? "4"
         let proxy=config.string(forKey:"androidHTTPProxy") ?? ""
+        let storage="\(storageCapGB(config.string(forKey:"storage") ?? "64G"))G"
         if !proxy.isEmpty && (try? secureURL(proxy,proxy:true,httpOnly:true))==nil {alert("安卓代理地址无效");return}
-        p.arguments=[assets+"/launch.sh",q,gpu,ram,cores,proxy]
+        p.arguments=[assets+"/launch.sh",q,gpu,ram,cores,proxy,storage]
         do {
             try Data().write(to:logURL)
             let h=try FileHandle(forWritingTo:logURL)
@@ -245,6 +288,49 @@ final class Player:ObservableObject {
     }
     func android(_ code:Int){
         if ready {tasks.async{_=device("shell","input","keyevent",String(code))}}
+    }
+    func wake(){
+        if ready {tasks.async{_=device("shell","input","keyevent","224")}}
+    }
+    func toggleScreen(){
+        if ready {
+            let code=asleep ? "224":"26"
+            tasks.async{_=device("shell","input","keyevent",code)}
+        }
+    }
+    func refreshStorage(){
+        let capGB=Double(storageCapGB(config.string(forKey:"storage") ?? "64G"))
+        let isReady=ready && !locked
+        DispatchQueue.global(qos:.utility).async {
+            let avdDir=URL(fileURLWithPath:home+"/avd/OrbitPlay.avd")
+            var hostBytes:Int64=0
+            if let files=try? FileManager.default.contentsOfDirectory(at:avdDir,includingPropertiesForKeys:[.totalFileAllocatedSizeKey,.fileAllocatedSizeKey]) {
+                for f in files where f.lastPathComponent.hasPrefix("userdata-qemu") {
+                    let vals=try? f.resourceValues(forKeys:[.totalFileAllocatedSizeKey,.fileAllocatedSizeKey])
+                    hostBytes+=Int64(vals?.totalFileAllocatedSize ?? vals?.fileAllocatedSize ?? 0)
+                }
+            }
+            let hostGB=Double(hostBytes)/1_073_741_824
+            var text=String(format:"当前占用 Mac %.1f GB（按需自动扩容，上限 %.0f GB）",hostGB,capGB)
+            var lowSpace=false
+            if isReady {
+                let df=device("shell","df -k /data | tail -n 1")
+                let cols=df.split(whereSeparator:{$0.isWhitespace})
+                if cols.count>=4,let totalKB=Double(cols[1]),let availKB=Double(cols[3]),totalKB>0 {
+                    let totalGB=totalKB/1_048_576,availGB=availKB/1_048_576
+                    text=String(format:"已占 Mac %.1f GB · 安卓可用 %.1f / %.0f GB",hostGB,availGB,totalGB)
+                    if totalGB+2<capGB {text+=String(format:"（重启扩容至 %.0f GB）",capGB)}
+                    lowSpace = availGB < 1.5
+                }
+            }
+            DispatchQueue.main.async {
+                self.storageSummary=text
+                if lowSpace && !self.warnedStorage {
+                    self.warnedStorage=true
+                    self.alert(capGB<1024 ? "安卓存储空间不足，可在「设备与性能」调高存储上限后重启扩容" : "安卓存储空间已接近上限，请清理不需要的应用或缓存")
+                }
+            }
+        }
     }
     func rotate(){
         let r=rotation%2==0 ? "1":"0"

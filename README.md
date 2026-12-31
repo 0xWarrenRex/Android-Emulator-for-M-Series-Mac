@@ -31,7 +31,7 @@ The macOS client view above displays a captured Android session with Clock, two 
 
 Google Android Emulator and the Google Play ARM64 API 35 image are installed separately by sdkmanager and subject to Google's terms. The release does not bundle them. The runtime and user data share the Orbit15 folder under the current user's Library/Application Support. Keep this folder when upgrading. Power off Android before backing up.
 
-系统镜像、模拟器引擎单独安装，更新客户端时保留运行环境及存档。默认数据分区为 16 GB。部分游戏会限制模拟器、自由窗口或粘贴功能。Android 应用是否能同时保持前台由系统和应用共同决定，输入焦点只有一个。
+系统镜像、模拟器引擎单独安装，更新客户端时保留运行环境及存档。数据分区按需自动扩容，默认上限 64 GB，可在「设备与性能」中选择档位或手动输入上限（16–1024 GB）。部分游戏会限制模拟器、自由窗口或粘贴功能。Android 应用是否能同时保持前台由系统和应用共同决定，输入焦点只有一个。
 
 ## 更新与代理 · Updates and proxies
 
