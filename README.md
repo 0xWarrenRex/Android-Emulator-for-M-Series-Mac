@@ -31,7 +31,14 @@ The macOS client view above displays a captured Android session with Clock, two 
 
 Google Android Emulator and the Google Play ARM64 API 35 image are installed separately by sdkmanager and subject to Google's terms. The release does not bundle them. The runtime and user data share the Orbit15 folder under the current user's Library/Application Support. Keep this folder when upgrading. Power off Android before backing up.
 
-系统镜像、模拟器引擎单独安装，更新客户端时保留运行环境及存档。默认数据分区为 16 GB。部分游戏会限制模拟器、自由窗口或粘贴功能。Android 应用是否能同时保持前台由系统和应用共同决定，输入焦点只有一个。
+系统镜像、模拟器引擎单独安装，更新客户端时保留运行环境及存档。首次安装默认创建 64 GB 数据盘，升级保留原设备。关机后在「设备与性能」选择容量（16–1024 GB），下次启动时创建或打开对应的独立设备。数据盘按写入量占用 Mac 空间，请预留实际可用容量。已有加密分区不做原地扩容，应用和存档不自动迁移，可随时关机切回原设备。部分游戏会限制模拟器、自由窗口或粘贴功能。Android 应用是否能同时保持前台由系统和应用共同决定，输入焦点只有一个。
+
+### 数据盘与锁屏 · Storage and screen lock
+
+![设备与性能 · Device settings](docs/images/storage.png)
+
+关机后选择数据盘。侧栏可休眠或唤醒安卓，休眠时点击屏幕或按键也可唤醒。锁屏时暂停游戏按键映射，重启后先输入安卓 PIN 或密码。
+Switch disks while powered off. Each size opens a separate device with its own apps and saves. The original encrypted device stays intact. Click or press a key to wake Android, then use the Android PIN or password after reboot.
 
 ## 生物识别与隐私 · Biometrics and privacy
 

@@ -4,7 +4,30 @@ base="$HOME/Library/Application Support/Orbit15"
 export ANDROID_HOME="$base/sdk" ANDROID_SDK_ROOT="$base/sdk" ANDROID_AVD_HOME="$base/avd"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 cd "$base"
+volume="${7:-original}"
+disk=16G
+if [[ "$volume" != original ]]; then
+    [[ "$volume" =~ ^[1-9][0-9]{1,3}G$ ]] || exit 64
+    gb=${volume%G}
+    (( gb >= 16 && gb <= 1024 )) || exit 64
+    export ANDROID_AVD_HOME="$ANDROID_AVD_HOME/$volume"
+    disk=$volume
+fi
 dir="$ANDROID_AVD_HOME/OrbitPlay.avd"
+# Never initialize over a partial disk chain or modify an existing encrypted image.
+if [[ "$volume" != original && ! -e "$dir/userdata-qemu.img" ]]; then
+    [[ ! -e "$dir" ]] || { echo "Incomplete device directory"; exit 65; }
+    free=$(df -k "$base" | awk 'END{print $4}')
+    (( free > (5 + gb / 32) * 1048576 )) || exit 72
+    mkdir -p "$ANDROID_AVD_HOME"
+    stage=$(mktemp -d "$ANDROID_AVD_HOME/new.XXXXXX")
+    trap 'rm -f "$stage/userdata-qemu.img"; rmdir "$stage" 2>/dev/null || true' EXIT
+    "$ANDROID_HOME/emulator/bin64/mkfs.ext4" -F -m 0 -b 4096 -E lazy_itable_init=1,lazy_journal_init=1 "$stage/userdata-qemu.img" "$((gb * 262144))"
+    mkdir "$dir"
+    mv "$stage/userdata-qemu.img" "$dir/"
+    rmdir "$stage"
+    trap - EXIT
+fi
 mkdir -p "$dir"
 printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$dir" > "$ANDROID_AVD_HOME/OrbitPlay.ini"
 case "${1:-720}" in
@@ -39,7 +62,7 @@ hw.accelerometer=yes
 hw.sensors.orientation=yes
 hw.device.name=OrbitPlay
 hw.device.manufacturer=Orbit
-disk.dataPartition.size=16G
+disk.dataPartition.size=$disk
 vm.heapSize=512
 showDeviceFrame=no
 skin.name=${w}x${h}

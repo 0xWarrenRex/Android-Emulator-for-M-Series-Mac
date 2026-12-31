@@ -18,6 +18,16 @@ let stick="WASD"
 let buttonNames=["J","K","L","空格","Q","E","R","F","1","2","3","4","A","D","W","S"]
 let directions:Set<String>=["W","A","S","D"]
 let config=UserDefaults.standard
+func screenSleeping(_ status:String)->Bool {
+    status.contains("interactiveState=INTERACTIVE_STATE_SLEEP") || status.contains("mAwake=false")
+}
+func storageCapGB(_ raw:String)->Int {
+    var text=raw.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+    if text.hasSuffix("GB") {text.removeLast(2)}
+    else if text.hasSuffix("G") {text.removeLast()}
+    guard let value=Int(text) else {return 64}
+    return min(1024,max(16,value))
+}
 final class Player:ObservableObject {
     let stream=Stream()
     let bio=BioGuard()
@@ -38,7 +48,14 @@ final class Player:ObservableObject {
     @Published var busy=false
     @Published var pasting=false
     @Published var immersive=false
+    @Published var locked=false
+    @Published var asleep=false
+    @Published var storageSummary=""
     var ready:Bool {state=="运行中"}
+    var pendingPrepare=false
+    var storageTick=0
+    var warnedStorage=false
+    var wakeRequested=false
     var running=false
     var polling=false
     var boot:Process?
@@ -64,7 +81,24 @@ final class Player:ObservableObject {
     @Published var dropActive=false
     var canStart:Bool {state=="已关机" || state=="启动失败"}
     var pointerDown=false
-    var path:URL { URL(fileURLWithPath:home+"/apps.json") }
+    @Published private(set) var volume:String = {
+        if let key=config.string(forKey:"deviceVolume") {
+            if key=="original" {return key}
+            return String(storageCapGB(key))+"G"
+        }
+        return FileManager.default.fileExists(atPath:home+"/avd/OrbitPlay.avd") ? "original":"64G"
+    }()
+    var volumeRoot:String {home+"/avd"+(volume=="original" ? "":"/"+volume)}
+    var path:URL {URL(fileURLWithPath:home+(volume=="original" ? "/apps.json":"/apps-"+volume+".json"))}
+    var canSwitch:Bool {canStart && !running && !checkingLibrary && boot?.isRunning != true && !busy && !polling}
+    func selectVolume(_ value:String) {
+        guard canSwitch,value != volume else{return}
+        volume=value
+        config.set(value,forKey:"deviceVolume")
+        games=(try? JSONDecoder().decode([Game].self,from:Data(contentsOf:path))) ?? []
+        autoLaunch=nil;pending=[];package="";storageSummary=""
+        refreshStorage()
+    }
     func alert(_ value:String) {
         notice=value
         DispatchQueue.main.asyncAfter(deadline:.now()+5){if self.notice==value{self.notice=""}}
@@ -73,9 +107,17 @@ final class Player:ObservableObject {
         guard monitor==nil else{return}
         bio.configure(self)
         if let data=try? Data(contentsOf:path),let list=try? JSONDecoder().decode([Game].self,from:data){games=list}
-        monitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.keyUp]){ [weak self] e in
+        monitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.keyUp,.flagsChanged]){ [weak self] e in
             guard let p=self,!p.bio.locked,!p.bio.panel,!p.bio.busy,!p.updating,!p.library,!p.settings,!p.choosing,!p.editing,p.ready,
                   NSApp.keyWindow?.sheetParent==nil,NSApp.keyWindow?.attachedSheet==nil else{return e}
+            if e.type == .flagsChanged {
+                p.handleModifier(e.keyCode,e.modifierFlags)
+                return e
+            }
+            if p.asleep {
+                if e.type == .keyDown && !e.isARepeat {p.wake()}
+                return nil
+            }
             let mods=e.modifierFlags.intersection([.command,.control,.option,.shift])
             if e.keyCode==9 && (mods == .command || mods == [.command,.shift] || mods == .control) {
                 if e.type == .keyDown && !e.isARepeat {p.pasteFromMac(clipboardOnly:mods.contains(.shift))}
@@ -104,11 +146,18 @@ final class Player:ObservableObject {
         DispatchQueue.global(qos:.utility).async {
             let live=owned()
             let booted=live && device("shell","getprop","sys.boot_completed")=="1"
-            let status=booted ? device("shell","dumpsys window displays | grep -E 'mCurrentFocus=|^    mRotation=|Task.*visible=true'"+(checkFinger ? "; dumpsys fingerprint | grep 'Current operation:'":"")):""
+            let status=booted ? device("shell","dumpsys window displays | grep -E 'mCurrentFocus=|^    mRotation=|Task.*visible=true'; dumpsys window policy | grep -E 'showing=|mAwake=|interactiveState=|isStatusBarKeyguard'; echo CE=$(getprop sys.user.0.ce_available)"+(checkFinger ? "; dumpsys fingerprint | grep 'Current operation:'":"")):""
             let lines=status.split(separator:"\n")
-            let focus=lines.first{$0.contains("mCurrentFocus=")}?.split(separator:" ").first{$0.contains("/")}?.split(separator:"/").first.map(String.init)
-            let angle=lines.first{$0.contains("mRotation=")}?.split(separator:"=").dropFirst().first?.prefix(1)
-            let r=Int(String(angle ?? "")) ?? 0
+            let focusLine=lines.first{$0.contains("mCurrentFocus=")} ?? ""
+            let focus=focusLine.split(separator:" ").first{$0.contains("/")}?.split(separator:"/").first.map(String.init)
+            let rotLine=lines.first{$0.contains("mRotation=")} ?? ""
+            let rotVal=rotLine.split(separator:"=").dropFirst().first.map{String($0).trimmingCharacters(in:.whitespaces)} ?? ""
+            let r=Int(rotVal.prefix(1)) ?? (rotVal.contains("270") ? 3 : rotVal.contains("180") ? 2 : rotVal.contains("90") ? 1 : 0)
+            let hasCE=lines.contains{$0.hasPrefix("CE=")}
+            let ceUnlocked = !hasCE || lines.contains("CE=true")
+            let keyguardLocked = !ceUnlocked || status.contains("showing=true") || status.contains("isStatusBarKeyguard=true")
+            let isAsleep = screenSleeping(status)
+            let isLocked = isAsleep || keyguardLocked || focusLine.contains("NotificationShade") || focusLine.contains("Keyguard") || focusLine.contains("Bouncer")
             let conflict = !live && device("get-state")=="device"
             DispatchQueue.main.async { [self] in
                 polling=false
@@ -118,6 +167,12 @@ final class Player:ObservableObject {
                 if booted {
                     let fresh = !ready
                     state="运行中"
+                    if isLocked != locked {
+                        locked=isLocked
+                        if isLocked {editing=false}
+                    }
+                    asleep=isAsleep
+                    if !asleep {wakeRequested=false}
                     bio.inspect(status,focus:focus ?? "")
                     if !stream.started && !library && !bio.locked {releaseAll();stream.connect()}
                     let pkg=focus ?? package
@@ -130,11 +185,20 @@ final class Player:ObservableObject {
                             layout.points=[stick:CGPoint(x:0.17,y:0.73),"J":CGPoint(x:0.84,y:0.73)]
                         }
                     }
-                    if fresh {autoStart=false;library=false;refresh(prepare:boot != nil)}
+                    if fresh {
+                        autoStart=false;library=false;warnedStorage=false
+                        if keyguardLocked || bio.locked {pendingPrepare=true}
+                        else {pendingPrepare=false;refresh(prepare:boot != nil)}
+                        refreshStorage()
+                    } else if !keyguardLocked && !bio.locked && pendingPrepare {
+                        pendingPrepare=false;refresh(prepare:boot != nil);refreshStorage()
+                    }
+                    storageTick+=1
+                    if storageTick>=30 && !keyguardLocked {storageTick=0;refreshStorage()}
                 }else if live || boot?.isRunning==true {
                     if state != "关机中" {state="启动中"}
                 }else{
-                    running=false
+                    running=false;locked=false;asleep=false;pendingPrepare=false
                     if stream.started {stream.disconnect()}
                     if !library {library=true}
                     if state != "启动失败" {state=conflict ? "端口占用":"已关机"}
@@ -151,15 +215,16 @@ final class Player:ObservableObject {
         let q=config.string(forKey:"quality") ?? "720",gpu=config.string(forKey:"renderer") ?? "host"
         let ram=config.string(forKey:"memory") ?? "4096",cores=config.string(forKey:"cores") ?? "4"
         let proxy=config.string(forKey:"androidHTTPProxy") ?? ""
+        let storage=volume
         if !proxy.isEmpty && (try? secureURL(proxy,proxy:true,httpOnly:true))==nil {alert("安卓代理地址无效");return}
-        p.arguments=[assets+"/launch.sh",q,gpu,ram,cores,proxy,bio.camera]
+        p.arguments=[assets+"/launch.sh",q,gpu,ram,cores,proxy,bio.camera,storage]
         do {
             try Data().write(to:logURL)
             let h=try FileHandle(forWritingTo:logURL)
             p.standardOutput=h;p.standardError=h
             p.terminationHandler={t in DispatchQueue.main.async{
                 if t.terminationStatus != 0 && self.state != "关机中" {
-                    self.state="启动失败";self.alert("请检查启动日志或选择兼容渲染")
+                    self.state="启动失败";self.alert(t.terminationStatus==72 ? "Mac 可用空间不足，请释放空间后重试":"请检查启动日志或选择兼容渲染")
                 }
                 self.boot=nil;self.running=false;self.initial=true;self.poll()
             }}
@@ -171,7 +236,7 @@ final class Player:ObservableObject {
         tasks.async {if owned(){_=device("emu","kill")}}
     }
     func refresh(prepare:Bool=false){
-        guard ready,!checkingLibrary else{return}
+        guard ready,!checkingLibrary,!pendingPrepare,!bio.locked else{return}
         checkingLibrary=true
         tasks.async {
             if prepare {
@@ -256,6 +321,52 @@ final class Player:ObservableObject {
     }
     func android(_ code:Int){
         if ready && !bio.locked {tasks.async{_=device("shell","input","keyevent",String(code))}}
+    }
+    func wake(){
+        guard !wakeRequested else{return}
+        wakeRequested=true
+        android(224)
+        DispatchQueue.main.asyncAfter(deadline:.now()+1){self.wakeRequested=false}
+    }
+    func toggleScreen(){
+        android(asleep ? 224:223)
+    }
+    func refreshStorage(){
+        let root=volumeRoot, selected=volume
+        let isReady=ready && !locked
+        DispatchQueue.global(qos:.utility).async {
+            let avdDir=URL(fileURLWithPath:root+"/OrbitPlay.avd")
+            var hostBytes:Int64=0
+            if let files=try? FileManager.default.contentsOfDirectory(at:avdDir,includingPropertiesForKeys:[.totalFileAllocatedSizeKey,.fileAllocatedSizeKey]) {
+                for f in files where f.lastPathComponent.hasPrefix("userdata-qemu") {
+                    let vals=try? f.resourceValues(forKeys:[.totalFileAllocatedSizeKey,.fileAllocatedSizeKey])
+                    hostBytes+=Int64(vals?.totalFileAllocatedSize ?? vals?.fileAllocatedSize ?? 0)
+                }
+            }
+            let hostGB=Double(hostBytes)/1_073_741_824
+            var text=String(format:"数据盘已占 Mac %.1f GB",hostGB)
+            let hostFree=(try? URL(fileURLWithPath:home).resourceValues(forKeys:[.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
+            let hostLow=hostFree.map{$0<4*1_073_741_824} ?? false
+            var lowSpace=false
+            if isReady {
+                let df=device("shell","df -k /data | tail -n 1")
+                let cols=df.split(whereSeparator:{$0.isWhitespace})
+                if cols.count>=4,let totalKB=Double(cols[1]),let availKB=Double(cols[3]),totalKB>0 {
+                    let totalGB=totalKB/1_048_576,availGB=availKB/1_048_576
+                    text=String(format:"已占 Mac %.1f GB · 安卓可用 %.1f / %.0f GB",hostGB,availGB,totalGB)
+
+                    lowSpace = availGB < 1.5
+                }
+            }
+            DispatchQueue.main.async {
+                guard self.volume==selected else{return}
+                self.storageSummary=text
+                if (hostLow || lowSpace) && !self.warnedStorage {
+                    self.warnedStorage=true
+                    self.alert(hostLow ? "Mac 剩余空间不足 4 GB，请及时清理磁盘":"安卓存储空间不足，请清理应用或缓存")
+                }
+            }
+        }
     }
     func rotate(){
         let r=rotation%2==0 ? "1":"0"

@@ -2,6 +2,10 @@ import SwiftUI
 import AppKit
 @main struct BioTests {
     static func main(){
+        precondition(screenSleeping("interactiveState=INTERACTIVE_STATE_SLEEP"))
+        precondition(screenSleeping("mAwake=false"))
+        precondition(!screenSleeping("interactiveState=INTERACTIVE_STATE_AWAKE\nshowing=true"))
+        precondition(storageCapGB("128G")==128 && storageCapGB("9999")==1024 && storageCapGB("0")==16)
         let request="Current operation: {[17] com.android.server.biometrics.sensors.fingerprint.aidl.FingerprintAuthenticationClient, proto=3, owner=local.orbit.test, cookie=42, requestId=1, userId=0}, State: 4"
         let valid=FingerRequest(request)
         precondition(valid?.owner=="local.orbit.test")
