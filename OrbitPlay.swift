@@ -191,28 +191,65 @@ struct Options:View {
     @AppStorage("renderer") var renderer="host"
     @AppStorage("memory") var memory="4096"
     @AppStorage("cores") var cores="4"
-    @State var customStorage=""
-    @State var storageError=""
-    var capacities:[Int] {
-        let files=(try? FileManager.default.contentsOfDirectory(atPath:home+"/avd")) ?? []
-        let existing=files.compactMap { name -> Int? in
-            guard name.hasSuffix("G"),let size=Int(name.dropLast()),(16...1024).contains(size) else{return nil}
-            return size
-        }
-        return Set(existing+[16,32,64,128,256]).sorted()
+    @State var requested=""
+    @State var confirming=false
+    @State var restoring=false
+    var capacity:Int {vm.engine.capacity}
+    var target:Int {Int(requested) ?? 0}
+    var volumes:[String] {
+        let root=home+"/avd/"
+        let keys=(try? FileManager.default.contentsOfDirectory(atPath:root)) ?? []
+        var result=keys.filter{key in
+            key==String(storageCapGB(key))+"G" && FileManager.default.fileExists(atPath:root+key+"/OrbitPlay.avd/userdata-qemu.img")
+        }.sorted()
+        if FileManager.default.fileExists(atPath:root+"OrbitPlay.avd") {result.insert("original",at:0)}
+        if !result.contains(vm.volume) {result.append(vm.volume)}
+        return result
     }
-    func choose(_ value:String){
-        vm.selectVolume(value)
-        customStorage=""
-        storageError=""
-    }
-    func applyCustomStorage(){
-        let text=customStorage.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard let n=Int(text),(16...1024).contains(n) else{
-            storageError="请输入 16–1024 之间的整数"
-            return
+    var diskPanel:some View {
+        VStack(alignment:.leading,spacing:10){
+            if volumes.count>1 {
+                Picker("已有设备",selection:Binding(get:{vm.volume},set:{vm.selectVolume($0);requested=""})){
+                    ForEach(volumes,id:\.self){key in Text(key=="original" ? "原设备":"设备 "+key).tag(key)}
+                }.pickerStyle(.menu).disabled(!vm.canSwitch)
+            }
+            HStack {
+                Text("当前数据盘").font(.headline)
+                if capacity>0 {Text(String(capacity)+" GB").foregroundStyle(mint).bold()}
+                Spacer()
+                if vm.engine.recovery != nil {
+                    Button("切换恢复点"){restoring=true;confirming=true}.disabled(!vm.canSwitch)
+                }
+            }
+            if !vm.storageSummary.isEmpty {Text(vm.storageSummary).foregroundStyle(.secondary).font(.callout)}
+            if vm.maintaining {
+                ProgressView().progressViewStyle(.linear)
+            } else if vm.canSwitch && capacity>0 {
+                HStack {
+                    Text("扩容至")
+                    TextField("目标容量",text:$requested).textFieldStyle(.roundedBorder).frame(width:86)
+                    Text("GB")
+                    Menu("常用容量"){
+                        ForEach([32,64,128,256,512,1024].filter{$0>capacity},id:\.self){n in
+                            Button(String(n)+" GB"){requested=String(n)}
+                        }
+                    }.frame(width:105)
+                    Spacer()
+                    Button{restoring=false;confirming=true}label:{
+                        Text("扩容").bold().padding(.horizontal,16).padding(.vertical,6)
+                            .foregroundStyle(.black).background(mint,in:RoundedRectangle(cornerRadius:7))
+                    }.buttonStyle(.plain)
+                        .opacity(target<=capacity || target>1024 ? 0.4:1)
+                        .disabled(target<=capacity || target>1024)
+                }
+                Text("仅支持增大至 1024 GB 以内。验证副本后再切换，保留原盘。首次需下载约 1.78 GB 的 Google 维护镜像。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Link("Android SDK 许可协议",destination:URL(string:"https://developer.android.com/studio/terms")!).font(.caption)
+            } else {
+                Text("先保存进度并关闭安卓，再调整当前设备容量。").font(.callout).foregroundStyle(.secondary)
+            }
+            if !vm.diskMessage.isEmpty {Text(vm.diskMessage).font(.callout).fixedSize(horizontal:false,vertical:true)}
         }
-        choose(String(n)+"G")
     }
     var body:some View {
         VStack(alignment:.leading,spacing:16){
@@ -225,39 +262,24 @@ struct Options:View {
             Picker("处理器",selection:$cores){ForEach(["2","4","6"],id:\.self){Text($0+" 核").tag($0)}}
             Picker("内存",selection:$memory){Text("3 GB").tag("3072");Text("4 GB").tag("4096");Text("6 GB").tag("6144")}
             Divider()
-            Picker("安卓数据盘",selection:Binding(get:{vm.volume},set:choose)){
-                if FileManager.default.fileExists(atPath:home+"/avd/OrbitPlay.avd") || vm.volume=="original" {
-                    Text("原设备 · 保留原存档").tag("original")
-                }
-                ForEach(capacities,id:\.self){n in
-                    let key=String(n)+"G"
-                    let exists=FileManager.default.fileExists(atPath:home+"/avd/"+key+"/OrbitPlay.avd/userdata-qemu.img")
-                    Text(String(n)+" GB · "+(exists ? "已有设备":"下次开机新建")).tag(key)
-                }
-            }.pickerStyle(.menu).disabled(!vm.canSwitch)
-            if vm.canSwitch {
-                HStack {
-                    TextField("自定义容量 16–1024 GB",text:$customStorage).onChange(of:customStorage){storageError=""}
-                        .textFieldStyle(.roundedBorder).onSubmit{applyCustomStorage()}
-                    Button("选用"){applyCustomStorage()}.disabled(customStorage.isEmpty)
-                }
-                if !storageError.isEmpty {Text(storageError).foregroundStyle(.orange)}
-            }
-            if !vm.storageSummary.isEmpty {Text(vm.storageSummary).font(.callout).foregroundStyle(mint)}
-            Text("关机后可切换数据盘。每个容量对应一台独立设备，按使用量占用 Mac 空间。应用和存档不会自动迁移，切回原设备即可继续使用。")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            diskPanel
             Divider()
             HStack{
                 Button("数据目录"){NSWorkspace.shared.open(URL(fileURLWithPath:home))}
                 Button("日志"){NSWorkspace.shared.open(logURL)}
                 Spacer()
-                Button("完成"){
-                    if vm.canSwitch && !customStorage.isEmpty {applyCustomStorage()}
-                    if storageError.isEmpty {vm.settings=false}
-                }.keyboardShortcut(.defaultAction)
+                Button("完成"){vm.settings=false}.disabled(vm.maintaining).keyboardShortcut(.defaultAction)
             }
-        }.pickerStyle(.segmented).padding(26).frame(width:460).preferredColorScheme(.dark)
-        .onAppear{vm.refreshStorage()}
+        }.pickerStyle(.segmented).padding(24).frame(width:490).preferredColorScheme(.dark)
+        .interactiveDismissDisabled(vm.maintaining)
+        .onAppear{vm.refreshStorage();if capacity>0 && capacity<1024 {requested=String(min(1024,capacity*2))}}
+        .onChange(of:vm.maintaining){if !vm.maintaining {requested=capacity<1024 ? String(min(1024,capacity*2)):""}}
+        .alert(restoring ? "切换到上一个恢复点？":"将当前设备扩至 "+String(target)+" GB？",isPresented:$confirming){
+            Button("取消",role:.cancel){}
+            Button(restoring ? "切换":"同意许可并扩容"){vm.maintain(restoring ? nil:target)}
+        }message:{
+            Text(restoring ? "当前盘将成为新的恢复点。两份存档分别保留，不会合并。":"请先备份重要存档。将使用 Google 官方 Android SDK 调试镜像，在本机副本上以管理员权限扩展文件系统，再切回 Play 系统核验。需接受 Android SDK 许可。部分游戏可能要求重新登录，过程中请勿关机。")
+        }
     }
 }
 struct MainWindow:View {
@@ -369,6 +391,7 @@ struct MainWindow:View {
 class AppDelegate:NSObject,NSApplicationDelegate {
     weak var player:Player?
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
+        if player?.maintaining==true {return .terminateCancel}
         guard let p=player,p.ready || p.state=="启动中" else{return .terminateNow}
         let alert=NSAlert()
         alert.messageText="退出 Orbit Play 并关闭安卓？"

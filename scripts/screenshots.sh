@@ -25,7 +25,7 @@ cat <<MARKDOWN
 
 ### 设备与性能 · Device and storage
 
-![数据盘切换 · Android storage]($base/storage.png)
+![原设备扩容 · Device expansion]($base/storage.png)
 
 ### 生物识别与隐私 · Biometrics and privacy
 

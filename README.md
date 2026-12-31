@@ -36,14 +36,20 @@ The macOS client view above displays a captured Android session with Clock, two 
 
 Google Android Emulator and the Google Play ARM64 API 35 image are installed separately by sdkmanager and subject to Google's terms. The release does not bundle them. The runtime and user data share the Orbit15 folder under the current user's Library/Application Support. Keep this folder when upgrading. Power off Android before backing up.
 
-系统镜像、模拟器引擎单独安装，更新客户端时保留运行环境及存档。首次安装默认创建 64 GB 数据盘，升级保留原设备。关机后在「设备与性能」选择容量（16–1024 GB），下次启动时创建或打开对应的独立设备。数据盘按写入量占用 Mac 空间，请预留实际可用容量。已有加密分区不做原地扩容，应用和存档不自动迁移，可随时关机切回原设备。部分游戏会限制模拟器、自由窗口或粘贴功能。Android 应用是否能同时保持前台由系统和应用共同决定，输入焦点只有一个。
+系统镜像、模拟器引擎单独安装，更新客户端时保留运行环境及存档。首次安装默认创建 64 GB 数据盘，升级保留原设备。扩容时保留设备身份和原有数据盘。部分游戏会限制模拟器、自由窗口或粘贴功能。Android 应用是否能同时保持前台由系统和应用共同决定，输入焦点只有一个。
 
 ### 数据盘与锁屏 · Storage and screen lock
 
 ![设备与性能 · Device settings](docs/images/storage.png)
 
-关机后选择数据盘。侧栏可休眠或唤醒安卓，休眠时点击屏幕或按键也可唤醒。锁屏时暂停游戏按键映射，重启后先输入安卓 PIN 或密码。
-Switch disks while powered off. Each size opens a separate device with its own apps and saves. The original encrypted device stays intact. Click or press a key to wake Android, then use the Android PIN or password after reboot.
+1. 先备份重要游戏进度。点击右上角电源键关闭安卓，在「设备与性能」里确认当前设备，填写更大的**目标总容量**，点击「扩容」。已有独立设备仍可切换，扩容不会合并不同设备。
+2. 目前支持 APFS 和 Android 15 Google Play ARM64 r9（构建 12592187），仅可增大，最大 1024 GB。首次从 Google 下载约 1.78 GB 官方维护镜像，按 [Android SDK 协议](https://developer.android.com/studio/terms)使用。预留至少 11 GB 加每 32 GB 目标容量约 1 GB 的 Mac 空间，实际游戏数据另计。
+3. 在本机副本上使用 Google APIs 调试镜像的管理员权限运行 resize2fs，随后回到 Play 镜像，核对设备标识、应用版本、UID、数据目录和实际容量。不会询问或保存安卓 PIN。请保持供电，等待完成再启动。核验失败时继续使用原盘。
+4. 首次启动后先用原 PIN 解锁并核对游戏进度。若需回退，关机后点击「切换恢复点」，再次切换可返回扩容盘。两份数据分别保留，不合并后续改动。历史恢复点保存在相应设备目录的 Recovery- 子目录，随写入逐步占用磁盘，不能代替异盘备份。
+
+部分游戏可能要求重新登录或重新验证设备。请勿在未验证进度前删除恢复点。侧栏可休眠或唤醒安卓，锁屏时自动暂停游戏键位映射。
+
+Power off Android and open Device & Performance. Enter a larger total capacity for the current device. Expansion requires APFS and Android 15 Google Play ARM64 r9 (12592187). The first run downloads a verified Google APIs maintenance image (about 1.78 GB) under the Android SDK agreement. Orbit Play runs resize2fs with elevated privileges on a local clone, then reboots the clone under the original Play image and checks identity, packages, data directories and usable space before switching. Your PIN stays on Android. Keep an independent backup and verify game progress after unlocking. Some apps may require sign-in. Switch recovery points while powered off to undo or redo the last change. Device histories stay separate.
 
 ## 生物识别与隐私 · Biometrics and privacy
 
@@ -76,6 +82,7 @@ Open Updates and Proxies with Shift-Command-U. The app checks at launch and ever
 ```sh
 python3 -m pip install coremltools==9.0 onnx==1.24.0 numpy==2.3.5
 bash scripts/test-bio.sh
+bash scripts/test-storage.sh
 bash build.sh
 ```
 

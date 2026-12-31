@@ -79,7 +79,26 @@ final class Player:ObservableObject {
     @Published var floating=false
     @Published var pending=[URL]()
     @Published var dropActive=false
-    var canStart:Bool {state=="已关机" || state=="启动失败"}
+    @Published var maintaining=false
+    @Published var diskMessage=""
+    var engine:VolumeEngine {VolumeEngine(base:home,root:volumeRoot,script:assets+"/expand.sh")}
+    var canStart:Bool {!maintaining && (state=="已关机" || state=="启动失败")}
+    func maintain(_ target:Int?){
+        guard canSwitch,!bio.locked,!maintaining else{return}
+        let job=engine
+        autoStart=false;maintaining=true;busy=true;diskMessage="正在检查数据盘…"
+        tasks.async { [self] in
+            let message:String
+            do {
+                try job.run(target:target){step in DispatchQueue.main.async{self.diskMessage=step}}
+                message=target==nil ? "已切换到恢复点，可再次切换返回。" : "扩容完成，原设备已保存为恢复点。"
+            } catch {message=error.localizedDescription}
+            DispatchQueue.main.async {
+                self.maintaining=false;self.busy=false;self.diskMessage=message
+                self.refreshStorage()
+            }
+        }
+    }
     var pointerDown=false
     @Published private(set) var volume:String = {
         if let key=config.string(forKey:"deviceVolume") {
@@ -93,7 +112,7 @@ final class Player:ObservableObject {
     var canSwitch:Bool {canStart && !running && !checkingLibrary && boot?.isRunning != true && !busy && !polling}
     func selectVolume(_ value:String) {
         guard canSwitch,value != volume else{return}
-        volume=value
+        volume=value;diskMessage=""
         config.set(value,forKey:"deviceVolume")
         games=(try? JSONDecoder().decode([Game].self,from:Data(contentsOf:path))) ?? []
         autoLaunch=nil;pending=[];package="";storageSummary=""
@@ -134,7 +153,7 @@ final class Player:ObservableObject {
     }
     func poll(){
         bio.tick()
-        if bio.locked{return}
+        if bio.locked || maintaining{return}
         let elapsed=Date().timeIntervalSince(lastTime)
         if elapsed>=0.9 {
             fps=Int((Double(stream.count-lastCount)/elapsed).rounded());lastCount=stream.count;lastTime=Date()

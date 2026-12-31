@@ -1,6 +1,10 @@
 #!/bin/bash
 set -eu
 base="$HOME/Library/Application Support/Orbit15"
+if [[ ${ORBIT_DEVICE_LOCK:-} != held ]]; then
+    export ORBIT_DEVICE_LOCK=held
+    exec /usr/bin/lockf -k -t 0 "$base/device.lock" /bin/bash "$0" "$@"
+fi
 export ANDROID_HOME="$base/sdk" ANDROID_SDK_ROOT="$base/sdk" ANDROID_AVD_HOME="$base/avd"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 cd "$base"
@@ -14,6 +18,11 @@ if [[ "$volume" != original ]]; then
     disk=$volume
 fi
 dir="$ANDROID_AVD_HOME/OrbitPlay.avd"
+if [[ -f "$dir/orbit-capacity" ]]; then
+    actual=$(cat "$dir/orbit-capacity")
+    [[ "$actual" =~ ^[1-9][0-9]{1,3}$ ]] && (( actual >= 16 && actual <= 1024 )) || exit 65
+    disk="${actual}G"
+fi
 # Never initialize over a partial disk chain or modify an existing encrypted image.
 if [[ "$volume" != original && ! -e "$dir/userdata-qemu.img" ]]; then
     [[ ! -e "$dir" ]] || { echo "Incomplete device directory"; exit 65; }

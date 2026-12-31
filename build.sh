@@ -15,7 +15,7 @@ mkdir -p "$app/MacOS" "$app/Resources"
 swiftc -O -whole-module-optimization -file-prefix-map "$PWD=/src" -debug-prefix-map "$HOME=/build" -parse-as-library -target arm64-apple-macosx14.0 *.swift -o "$app/MacOS/Orbit"
 strip -S -x "$app/MacOS/Orbit"
 cp OrbitLink "$app/MacOS/"
-cp launch.sh setup.sh Scan.apk Pulse.apk Dash.apk Orbit.icns release.pub "$app/Resources/"
+cp launch.sh expand.sh setup.sh Scan.apk Pulse.apk Dash.apk Orbit.icns release.pub "$app/Resources/"
 if [[ ! -f SFace.mlmodel ]]; then python3 scripts/face_model.py; fi
 xcrun coremlcompiler compile SFace.mlmodel "$app/Resources/" >/dev/null
 cp LICENSE "$app/Resources/LICENSE"
