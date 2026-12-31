@@ -242,7 +242,7 @@ final class Player:ObservableObject {
         guard runtimeOK else{alert("请先安装 Android SDK 运行环境");return}
         let p=Process()
         p.executableURL=URL(fileURLWithPath:"/bin/bash")
-        let q=config.string(forKey:"quality") ?? "720",gpu=config.string(forKey:"renderer") ?? "angle"
+        let q=config.string(forKey:"quality") ?? "720",gpu=config.string(forKey:"renderer") ?? "host"
         let ram=config.string(forKey:"memory") ?? "4096",cores=config.string(forKey:"cores") ?? "4"
         let proxy=config.string(forKey:"androidHTTPProxy") ?? ""
         let storage=volume

@@ -45,13 +45,12 @@ case "${1:-720}" in
 esac
 camera=none
 if [[ "${6:-}" =~ ^webcam[0-9]+$ ]]; then camera="$6"; fi
-gpu_flags=(-gpu host -feature GuestAngle)
+gpu_flags=(-gpu host)
 gpu_mode=host
-case "${2:-angle}" in
-host) gpu_flags=(-gpu host); gpu_mode=host;;
-gles) gpu_flags=(-gpu host -feature -Vulkan); gpu_mode=host;;
+case "${2:-host}" in
+angle) gpu_flags=(-gpu host -feature GuestAngle); gpu_mode=host;;
 software|swangle) gpu_flags=(-gpu swangle); gpu_mode=swiftshader_indirect;;
-*) gpu_flags=(-gpu host -feature GuestAngle); gpu_mode=host;;
+*) gpu_flags=(-gpu host); gpu_mode=host;;
 esac
 ram="${3:-4096}"
 if [[ ! "$ram" =~ ^[0-9]+$ ]]; then ram=4096; fi
