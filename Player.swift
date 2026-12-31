@@ -81,19 +81,30 @@ final class Player:ObservableObject {
     @Published var dropActive=false
     @Published var maintaining=false
     @Published var diskMessage=""
+    @Published var transferProgress:TransferProgress?
+    private var transfer:ImageTransfer?
+    func toggleDownload(){transfer?.toggle()}
+    func cancelDownload(){transfer?.cancel()}
     var engine:VolumeEngine {VolumeEngine(base:home,root:volumeRoot,script:assets+"/expand.sh")}
     var canStart:Bool {!maintaining && (state=="已关机" || state=="启动失败")}
     func maintain(_ target:Int?){
         guard canSwitch,!bio.locked,!maintaining else{return}
-        let job=engine
+        let job=engine,source=Updater.savedSource,download=ImageTransfer()
+        transfer=download
         autoStart=false;maintaining=true;busy=true;diskMessage="正在检查数据盘…"
         tasks.async { [self] in
             let message:String
             do {
-                try job.run(target:target){step in DispatchQueue.main.async{self.diskMessage=step}}
+                let update:(String)->Void={step in DispatchQueue.main.async{self.diskMessage=step}}
+                try job.run(target:target,prepare:{
+                    try download.fetch(base:job.base,source:source,status:update){value in
+                        DispatchQueue.main.async{self.transferProgress=value}
+                    }
+                },report:update)
                 message=target==nil ? "已切换到恢复点，可再次切换返回。" : "扩容完成，原设备已保存为恢复点。"
             } catch {message=error.localizedDescription}
             DispatchQueue.main.async {
+                self.transfer=nil;self.transferProgress=nil
                 self.maintaining=false;self.busy=false;self.diskMessage=message
                 self.refreshStorage()
             }

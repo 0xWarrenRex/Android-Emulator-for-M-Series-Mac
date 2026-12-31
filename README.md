@@ -49,6 +49,14 @@ Google Android Emulator and the Google Play ARM64 API 35 image are installed sep
 3. 在本机副本上使用 Google APIs 调试镜像的管理员权限运行 resize2fs，随后回到 Play 镜像，核对设备标识、应用版本、UID、数据目录和实际容量。不会询问或保存安卓 PIN。请保持供电，等待完成再启动。核验失败时继续使用原盘。
 4. 首次启动后先用原 PIN 解锁并核对游戏进度。若需回退，关机后点击「切换恢复点」，再次切换可返回扩容盘。两份数据分别保留，不合并后续改动。历史恢复点保存在相应设备目录的 Recovery- 子目录，随写入逐步占用磁盘，不能代替异盘备份。
 
+![扩容下载进度 · Storage image download](docs/images/transfer.png)
+
+上图为下载界面示例。扩容使用「更新与代理」中保存的更新代理或强制直连设置，留空时跟随系统静态代理或环境变量。GitHub 加速前缀和安卓代理均不参与 Google 下载。使用代理前先按 ⇧⌘U 保存设置，再启动扩容。
+
+下载时显示已下载量、总量、百分比、速度和预计剩余时间。可以暂停、继续或取消。网络中断后最多自动重试两次。取消或退出后，下次启动扩容会从本地缓存续传。完整镜像通过 SHA-256 校验后可重复使用。若已完成下载，扩容时将直接检查缓存。
+
+The download preview uses sample progress values. The Google image uses the saved update proxy or direct connection setting, independently of the GitHub mirror and Android proxy. Pause or resume in place, or cancel and restart expansion later. Interrupted transfers retry twice. Completed downloads are verified against the pinned SHA-256 digest.
+
 部分游戏可能要求重新登录或重新验证设备。请勿在未验证进度前删除恢复点。侧栏可休眠或唤醒安卓，锁屏时自动暂停游戏键位映射。
 
 Power off Android and open Device & Performance. Enter a larger total capacity for the current device. Expansion requires APFS and Android 15 Google Play ARM64 r9 (12592187). The first run downloads a verified Google APIs maintenance image (about 1.78 GB) under the Android SDK agreement. 安卓模拟器 for M系列 Mac runs resize2fs with elevated privileges on a local clone, then reboots the clone under the original Play image and checks identity, packages, data directories and usable space before switching. Your PIN stays on Android. Keep an independent backup and verify game progress after unlocking. Some apps may require sign-in. Switch recovery points while powered off to undo or redo the last change. Device histories stay separate.
@@ -92,6 +100,6 @@ The app is written to dist. The bridge uses the checked-in protobuf bindings. An
 
 ## 维护者发布流程 · Maintainer publishing
 
-维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的六张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
+维护者应递增 VERSION 中的版本及构建号，更新 RELEASE.md 和 docs/images 中的七张效果图，完成双语提交及源码和二进制隐私检查后推送 main。发布机需有与 release.pub 匹配的私钥、最初的 Android 模块签名库和已登录的 GitHub CLI。将本地检查脚本放在 scripts/sanitize-check.sh，再执行 `bash scripts/publish.sh`。脚本会构建、检查、签名、建立草稿并发布正式版，最后回读附件验证。不要重新生成已有项目的密钥。
 
-Refresh the six screenshots under `docs/images` before releasing. The publishing script checks their README references and embeds commit-pinned images in the release notes.
+Refresh the seven screenshots under `docs/images` before releasing. The publishing script checks their README references and embeds commit-pinned images in the release notes.

@@ -54,11 +54,13 @@ struct SourceConfig:Equatable {
         if !proxy.isEmpty && !direct {_=try secureURL(proxy,proxy:true)}
         return head+"https://github.com/"+name+"/releases/"
     }
-    func get(_ path:String,to url:URL,small:Bool)throws{
-        let endpoint=try base()+path
-        var args=["-q","-fsSL","--globoff","--proto","=https","--proto-redir","=https","--max-redirs","6","--connect-timeout","10","--max-time",small ? "25":"240","--max-filesize",small ? "65536":"268435456","--output",url.path]
+    func proxyArguments()throws->[String]{
+        var args=[String]()
         if direct {args+=["--noproxy","*"]}
-        else if !proxy.isEmpty {args+=["--noproxy","","--proxy",proxy]}
+        else if !proxy.isEmpty {
+            _=try secureURL(proxy,proxy:true)
+            args+=["--noproxy","","--proxy",proxy]
+        }
         else if let dict=CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String:Any] {
             for (kind,scheme) in [("HTTPS","http"),("SOCKS","socks5h"),("HTTP","http")] {
                 if dict[kind+"Enable"] as? Int==1,let host=dict[kind+"Proxy"] as? String,let port=dict[kind+"Port"] as? Int {
@@ -66,6 +68,12 @@ struct SourceConfig:Equatable {
                 }
             }
         }
+        return args
+    }
+    func get(_ path:String,to url:URL,small:Bool)throws{
+        let endpoint=try base()+path
+        var args=["-q","-fsSL","--globoff","--proto","=https","--proto-redir","=https","--max-redirs","6","--connect-timeout","10","--max-time",small ? "25":"240","--max-filesize",small ? "65536":"268435456","--output",url.path]
+        args+=try proxyArguments()
         try external("/usr/bin/curl",args+[endpoint])
     }
     func check(_ pub:Data)throws->Release {

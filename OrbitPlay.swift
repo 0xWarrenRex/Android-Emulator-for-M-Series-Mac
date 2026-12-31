@@ -222,7 +222,21 @@ struct Options:View {
                 }
             }
             if !vm.storageSummary.isEmpty {Text(vm.storageSummary).foregroundStyle(.secondary).font(.callout)}
-            if vm.maintaining {
+            if let progress=vm.transferProgress {
+                VStack(alignment:.leading,spacing:9){
+                    HStack {
+                        Text("维护镜像").bold()
+                        Text(progress.route).font(.caption).foregroundStyle(mint)
+                        if progress.attempt>0 {Text("重试 "+String(progress.attempt)+"/2").font(.caption)}
+                        Spacer()
+                        Button(progress.paused ? "继续":"暂停"){vm.toggleDownload()}
+                        Button("取消下载"){vm.cancelDownload()}
+                    }
+                    ProgressView(value:progress.fraction).progressViewStyle(.linear).tint(mint)
+                    Text(progress.detail).monospacedDigit().font(.callout)
+                    Text("取消后保留进度，下次扩容自动续传。").font(.caption).foregroundStyle(.secondary)
+                }.padding(12).background(Color.white.opacity(0.045),in:RoundedRectangle(cornerRadius:10))
+            } else if vm.maintaining {
                 ProgressView().progressViewStyle(.linear)
             } else if vm.canSwitch && capacity>0 {
                 HStack {
@@ -242,13 +256,13 @@ struct Options:View {
                         .opacity(target<=capacity || target>1024 ? 0.4:1)
                         .disabled(target<=capacity || target>1024)
                 }
-                Text("仅支持增大至 1024 GB 以内。验证副本后再切换，保留原盘。首次需下载约 1.78 GB 的 Google 维护镜像。")
+                Text("仅支持增大至 1024 GB 以内。验证副本后再切换，保留原盘。首次下载约 1.78 GB 的 Google 维护镜像，沿用更新代理，支持断点续传。")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 Link("Android SDK 许可协议",destination:URL(string:"https://developer.android.com/studio/terms")!).font(.caption)
             } else {
                 Text("先保存进度并关闭安卓，再调整当前设备容量。").font(.callout).foregroundStyle(.secondary)
             }
-            if !vm.diskMessage.isEmpty {Text(vm.diskMessage).font(.callout).fixedSize(horizontal:false,vertical:true)}
+            if vm.transferProgress==nil && !vm.diskMessage.isEmpty {Text(vm.diskMessage).font(.callout).fixedSize(horizontal:false,vertical:true)}
         }
     }
     var body:some View {

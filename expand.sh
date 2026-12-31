@@ -111,13 +111,7 @@ mkdir -p "$base/maintenance"
 archive="$base/maintenance/arm64-v8a-35_r09.zip"
 digest=d2e7c6076e5df54d3677605a324daf9edf813b2808c216bdb1687f6b2b6aed99
 verify(){ [[ "$(shasum -a 256 "$1" | cut -d' ' -f1)" == "$digest" ]]; }
-if [[ ! -f "$archive" ]] || ! verify "$archive";then
-    step "正在从 Google 下载维护镜像（约 1.78 GB）…"
-    curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 1800 \
-      https://dl.google.com/android/repository/sys-img/google_apis/arm64-v8a-35_r09.zip -o image.zip || fail "维护镜像下载失败"
-    verify image.zip || fail "维护镜像校验失败"
-    mv image.zip "$archive"
-fi
+[[ -f "$archive" ]] && verify "$archive" || fail "维护镜像校验失败，请重试"
 step "解压已校验的维护镜像…"
 unzip -q "$archive" 'arm64-v8a/*' -x '*/data/*'
 printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$dir" >"$id.ini"

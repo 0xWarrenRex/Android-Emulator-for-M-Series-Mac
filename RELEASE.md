@@ -1,4 +1,4 @@
-## 安卓模拟器 for M系列 Mac v3.4.2
+## 安卓模拟器 for M系列 Mac v3.5.0
 
-- 官方更新源已迁移至新仓库，保留自定义更新源和代理。关机后可在「设备与性能」扩容或切换恢复点。
-- The official update source now uses the renamed repository. Custom sources and proxies are preserved. Power off Android to expand storage or switch recovery points.
+- 扩容下载沿用更新代理，可暂停、继续和断点续传，实时显示进度、速度及预计剩余时间。
+- Storage expansion now uses the update proxy and supports pause, resume and retries with live progress, speed and time remaining.

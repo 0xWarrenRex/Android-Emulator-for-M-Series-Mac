@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 commit=$(git rev-parse HEAD)
 base="https://raw.githubusercontent.com/0xWarrenRex/Android-Emulator-for-M-Series-Mac/$commit/docs/images"
-for name in client tablet phone updates privacy storage; do
+for name in client tablet phone updates privacy storage transfer; do
     path="docs/images/$name.png"
     git cat-file -e "$commit:$path" || { echo "Missing committed screenshot $path" >&2; exit 1; }
     git show "$commit:README.md" | grep -F "$path" >/dev/null || { echo "Missing README preview $path" >&2;exit 1; }
@@ -26,6 +26,8 @@ cat <<MARKDOWN
 ### 设备与性能 · Device and storage
 
 ![原设备扩容 · Device expansion]($base/storage.png)
+
+![扩容下载进度示例 · Download progress preview]($base/transfer.png)
 
 ### 生物识别与隐私 · Biometrics and privacy
 

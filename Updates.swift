@@ -16,7 +16,8 @@ final class Updater:ObservableObject {
     var verifiedSource:SourceConfig?
     var directory:URL?
     var last=Date.distantPast
-    var source:SourceConfig{
+    var source:SourceConfig{Self.savedSource}
+    static var savedSource:SourceConfig{
         let saved=config.string(forKey:"updateRepo") ?? SourceConfig.origin
         let prior=["0xWarrenRex/OrbitPlay","https://github.com/0xWarrenRex/OrbitPlay"]
         let official=prior.contains{saved==$0 || saved==$0+"/" || saved==$0+".git"}
@@ -143,7 +144,7 @@ struct UpdatePanel:View {
                 GridRow{Text("");Toggle("强制直连，不使用网络代理",isOn:$direct)}
                 GridRow{Text("安卓代理");TextField("可选，http://主机:端口，重启安卓生效",text:$android)}
             }.textFieldStyle(.roundedBorder).disabled(updater.working)
-            Text("更新代理留空时跟随系统或环境变量。加速前缀会拼在 GitHub 完整链接之前。安卓代理单独生效，只支持 HTTP。请勿输入密码或令牌。")
+            Text("软件更新和扩容下载共用更新代理，留空跟随系统或环境变量。加速前缀仅用于 GitHub。安卓代理单独生效，仅支持 HTTP。请勿输入密码或令牌。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Divider()
             HStack{

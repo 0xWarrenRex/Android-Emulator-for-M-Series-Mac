@@ -49,7 +49,7 @@ struct VolumeEngine {
             if attrs[.type] as? FileAttributeType == .typeSymbolicLink {throw DiskError("数据盘包含外部链接，已停止")}
         }
     }
-    func run(target:Int?,report:@escaping (String)->Void)throws {
+    func run(target:Int?,prepare:()throws->Void = {},report:@escaping (String)->Void)throws {
         let lockFD=open(base+"/device.lock",O_CREAT|O_RDWR|O_NOFOLLOW,0o600)
         guard lockFD>=0 else{throw DiskError("无法锁定设备")}
         defer{close(lockFD)}
@@ -64,6 +64,7 @@ struct VolumeEngine {
         guard let size=target,(16...1024).contains(size),capacity>0,size>capacity else{throw DiskError("只能扩大现有容量")}
         let free=(try fm.attributesOfFileSystem(forPath:root)[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
         try checkSpace(free,size)
+        try prepare()
         let id=UUID().uuidString
         let staging=root+"/.growing-"+id
         let saved=root+"/Recovery-"+String(Int(Date().timeIntervalSince1970))+"-"+id
