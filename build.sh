@@ -26,7 +26,7 @@ cat > "$app/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Orbit</string>
 <key>CFBundleName</key><string>安卓模拟器 for M系列 Mac</string>
-<key>CFBundleDisplayName</key><string>安卓模拟器 for M系列 Mac</string>
+<key>CFBundleDisplayName</key><string>安卓模拟器 for M系列 Mac v$version</string>
 <key>CFBundleIdentifier</key><string>local.orbit.play15</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Orbit</string>

@@ -313,6 +313,9 @@ struct MainWindow:View {
                 HStack(spacing:11){
                     Image(systemName:"gamecontroller.fill").font(.title2).foregroundStyle(mint)
                     Text("安卓模拟器 for M系列 Mac").font(.system(size:16,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.75)
+                    if !installedVersion.isEmpty {
+                        Text("v"+installedVersion).font(.system(size:11,weight:.semibold,design:.monospaced)).padding(.horizontal,6).padding(.vertical,2).foregroundStyle(mint).background(mint.opacity(0.14),in:Capsule())
+                    }
                     Divider().frame(height:20)
                     if vm.ready {
                         Button("桌面"){vm.library=false;vm.android(3)}.disabled(vm.busy).buttonStyle(.plain)
@@ -431,7 +434,7 @@ class AppDelegate:NSObject,NSApplicationDelegate {
     @StateObject var model=Player()
     @StateObject var updates=Updater()
     var body:some Scene {
-        Window("安卓模拟器 for M系列 Mac",id:"main"){MainWindow(updates:updates,vm:model)
+        Window(installedVersion.isEmpty ? "安卓模拟器 for M系列 Mac":"安卓模拟器 for M系列 Mac v\(installedVersion)",id:"main"){MainWindow(updates:updates,vm:model)
             .onAppear{delegate.player=model}
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.willTerminateNotification)){_ in
                 model.releaseAll()
