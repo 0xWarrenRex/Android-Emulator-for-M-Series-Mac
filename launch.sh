@@ -45,17 +45,27 @@ case "${1:-720}" in
 esac
 camera=none
 if [[ "${6:-}" =~ ^webcam[0-9]+$ ]]; then camera="$6"; fi
-gpu=host
-if [[ "${2:-host}" == software ]]; then gpu=software; fi
+gpu_flags=(-gpu host -feature GuestAngle)
+gpu_mode=host
+case "${2:-angle}" in
+host) gpu_flags=(-gpu host); gpu_mode=host;;
+gles) gpu_flags=(-gpu host -feature -Vulkan); gpu_mode=host;;
+software|swangle) gpu_flags=(-gpu swangle); gpu_mode=swiftshader_indirect;;
+*) gpu_flags=(-gpu host -feature GuestAngle); gpu_mode=host;;
+esac
+ram="${3:-4096}"
+if [[ ! "$ram" =~ ^[0-9]+$ ]]; then ram=4096; fi
+heap=512
+if (( ram >= 6144 )); then heap=768; fi
 cat > "$dir/config.ini" <<CFG
 AvdId=OrbitPlay
 avd.ini.displayname=安卓模拟器 for M系列 Mac
 abi.type=arm64-v8a
 hw.cpu.arch=arm64
 hw.cpu.ncore=${4:-4}
-hw.ramSize=${3:-4096}
+hw.ramSize=$ram
 hw.gpu.enabled=yes
-hw.gpu.mode=$gpu
+hw.gpu.mode=$gpu_mode
 hw.keyboard=yes
 hw.dPad=no
 hw.mainKeys=no
@@ -72,7 +82,7 @@ hw.sensors.orientation=yes
 hw.device.name=OrbitPlay
 hw.device.manufacturer=Orbit
 disk.dataPartition.size=$disk
-vm.heapSize=512
+vm.heapSize=$heap
 showDeviceFrame=no
 skin.name=${w}x${h}
 skin.path=_no_skin
@@ -84,4 +94,4 @@ fastboot.forceColdBoot=yes
 CFG
 adb start-server
 if [[ -n "${5:-}" ]]; then export http_proxy="$5"; fi
-exec "$ANDROID_HOME/emulator/emulator" -avd OrbitPlay -port 5582 -no-window -grpc 8582 -grpc-use-token -gpu "$gpu" -accel on -no-snapshot -no-boot-anim -no-metrics -netdelay none -netspeed full
+exec "$ANDROID_HOME/emulator/emulator" -avd OrbitPlay -port 5582 -no-window -grpc 8582 -grpc-use-token "${gpu_flags[@]}" -accel on -no-snapshot -no-boot-anim -no-metrics -netdelay none -netspeed full

@@ -188,7 +188,7 @@ struct Options:View {
     @ObservedObject var vm:Player
     @AppStorage("form") var form="tablet"
     @AppStorage("quality") var quality="720"
-    @AppStorage("renderer") var renderer="host"
+    @AppStorage("renderer") var renderer="angle"
     @AppStorage("memory") var memory="4096"
     @AppStorage("cores") var cores="4"
     @State var requested=""
@@ -272,9 +272,15 @@ struct Options:View {
                 Text("平板 · 横屏").tag("tablet");Text("手机 · 竖屏").tag("phone")
             }
             Picker("分辨率",selection:$quality){Text("720p").tag("720");Text("1080p").tag("1080")}
-            Picker("渲染",selection:$renderer){Text("硬件加速").tag("host");Text("软件兼容").tag("software")}
+            Picker("渲染",selection:$renderer){
+                Text("硬件 ANGLE").tag("angle")
+                Text("硬件原生").tag("host")
+                Text("关 Vulkan").tag("gles")
+                Text("软件兼容").tag("software")
+            }
             Picker("处理器",selection:$cores){ForEach(["2","4","6"],id:\.self){Text($0+" 核").tag($0)}}
-            Picker("内存",selection:$memory){Text("3 GB").tag("3072");Text("4 GB").tag("4096");Text("6 GB").tag("6144")}
+            Picker("内存",selection:$memory){Text("3 GB").tag("3072");Text("4 GB").tag("4096");Text("6 GB").tag("6144");Text("8 GB").tag("8192")}
+            Text("推荐「硬件 ANGLE」（支持 GLES 3.1/3.2 与 Vulkan）；若大型手游闪退可切「软件兼容」或调高内存至 6–8 GB，重启安卓生效。").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Divider()
             diskPanel
             Divider()
